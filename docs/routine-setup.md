@@ -1,0 +1,40 @@
+# Daily routine setup
+
+The routine is a scheduled Claude Code task that runs every morning (08:45 Asia/Jakarta). Each run:
+
+1. Picks the day's theme by weekday and a topic it hasn't covered in the last 14 posts
+   (it reads `GET $SITE_URL/admin/upload/posts/index.json`).
+2. Writes the 8-part insight, then a video script in the format of `renderer/SCRIPT-FORMAT.md`.
+3. Downloads the renderer kit from the site (`GET $SITE_URL/admin/upload/kit/insight-kit.zip`),
+   runs `make_video.py` (layout check, then render), and checks the contact sheet and poster.
+4. Publishes the post, a web copy of the video and a poster JPG with `publish.py`.
+5. Sends the MP4, the poster and a short summary to chat. If the renderer is missing or the
+   video fails three times, it falls back to a single HTML/PNG/PDF poster.
+
+The full prompt is `docs/routine-prompt.md`.
+
+## One-time setup
+
+In the routine's cloud environment:
+
+- Allow the site's host (and package managers, so it can install Pillow and ffmpeg if missing).
+- Set `SITE_URL` and `PUBLISH_TOKEN` as environment variables, or add a network secret for the
+  site host with header `Authorization: Bearer <token>` and leave `PUBLISH_TOKEN` unset.
+  The token never goes in the prompt.
+
+On the site:
+
+- Build the kit with `site/tools/build_kit.sh` and upload `insight-kit.zip` on `/upload`
+  (picked on its own). Re-upload it whenever `renderer/` changes.
+
+## Getting the renderer straight from GitHub instead
+
+Because this repository is public, a run can skip the kit download and fetch the renderer from
+GitHub (the environment must allow `codeload.github.com`):
+
+```bash
+curl -fsSL https://codeload.github.com/Kokonumbawan23/Daily-Engineering-Insights/tar.gz/main | tar xz
+# renderer: ./Daily-Engineering-Insights-main/renderer
+```
+
+Pinning a tag or commit instead of `main` keeps a bad push from breaking the next morning's run.

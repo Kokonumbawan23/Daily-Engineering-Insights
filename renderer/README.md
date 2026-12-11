@@ -1,0 +1,59 @@
+# Insight video renderer
+
+Turns one JSON script into a 1080x1920 MP4 (about 2 minutes) with animated isometric objects,
+real product logos, captions and a progress bar, plus a poster PNG. No browser, no GPU, no
+network needed at render time.
+
+## One command
+
+```bash
+python3 make_video.py path/to/script.json OUTDIR
+```
+
+It does three things:
+
+1. Checks the setup (Pillow, ffmpeg, bundled fonts, icon masks) and the script's top-level keys.
+2. Layout check: renders about 45 sample frames, writes `OUTDIR/check/layout-report.txt` and
+   `OUTDIR/check/contact-sheet.png`. If anything overlaps, it stops with exit code 1
+   (pass `--force` to render anyway, `--check-only` to stop after the check).
+3. Renders `OUTDIR/insight-<date>.mp4` and `OUTDIR/insight-<date>-poster.png`, and copies the
+   script to `OUTDIR/script.json`.
+
+Time on 4 CPUs: about 5 s for the check and about 1 minute for a 2-minute video.
+Set `NPROC` to change the number of worker processes.
+
+Example (today's checked script):
+
+```bash
+python3 make_video.py examples/2026-12-11-graceful-shutdown.json /tmp/out
+```
+
+The script format is in `SCRIPT-FORMAT.md`.
+
+## What it needs
+
+| Needed | Status in the Claude cloud image | If missing |
+|---|---|---|
+| Python 3.10+ | 3.13 installed | |
+| Pillow | 13.0 installed | `python3 -m pip install pillow` |
+| ffmpeg (with libx264) | 6.1 installed | `apt-get install -y ffmpeg` |
+| Fonts | bundled in `fonts/` (Inter, DejaVu Sans Mono) | nothing to install |
+| Icons and logos | pre-rendered masks bundled in `assets/png/` | nothing to install |
+
+`cairosvg` is only needed to add new SVG icons or logos (`tools/make_masks.py`), not to render.
+
+Tested from a fresh copy of this folder with cairosvg made unavailable on purpose: check plus
+render finished in about 61 s and produced the MP4, poster and script copy.
+
+## Files
+
+- `make_video.py`: the one command above.
+- `render.py`: scenes, parts, captions, encoding (`render.py script.json out.mp4`,
+  `--stills 3,10.5` for single frames, `--check` for the layout check alone).
+- `iso.py`: isometric object builders (pod, load balancer, database, phone, building,
+  Kubernetes tile, shop, person).
+- `assets/`: Tabler icons and Simple Icons logos (SVG), their masks in `assets/png/`, and
+  `LICENSES.md`.
+- `fonts/`: bundled fonts and their licences.
+- `tools/make_masks.py`: rebuilds `assets/png/` from the SVGs.
+- `examples/`: checked example scripts.

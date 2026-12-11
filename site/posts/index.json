@@ -1,0 +1,10 @@
+[
+ {
+  "slug": "2026-12-11-graceful-shutdown-kubernetes",
+  "date": "2026-12-11",
+  "weekday": "Friday",
+  "theme": "Cloud, DevOps & observability",
+  "title": "Graceful shutdown on Kubernetes: deploys that don't drop payments",
+  "lede": "Every rolling deploy kills old pods. If a pod dies while a payment request is halfway through, the wallet may already be debited while the downstream call never finishes, and the client's retry can turn that into a stuck or double charge."
+ }
+]

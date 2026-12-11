@@ -1,0 +1,122 @@
+{
+  "slug": "2026-12-11-graceful-shutdown-kubernetes",
+  "date": "2026-12-11",
+  "weekday": "Friday",
+  "theme": "Cloud, DevOps & observability",
+  "title": "Graceful shutdown on Kubernetes: deploys that don't drop payments",
+  "highlight": "Graceful shutdown",
+  "lede": "Every rolling deploy kills old pods. If a pod dies while a payment request is halfway through, the wallet may already be debited while the downstream call never finishes, and the client's retry can turn that into a stuck or double charge.",
+  "video": "media/2026-12-11-graceful-shutdown-kubernetes.mp4",
+  "poster": "media/2026-12-11-graceful-shutdown-kubernetes.jpg",
+  "minutes": 5,
+  "sections": [
+    {
+      "kind": "text",
+      "heading": "How it works",
+      "paragraphs": [
+        "When Kubernetes deletes a pod, two things start at the same moment and nothing makes them wait for each other.",
+        "On one path, the pod is removed from the Service's endpoints, and kube-proxy, ingress controllers and cloud load balancers learn about it a few seconds later. On the other path, the kubelet sends SIGTERM to the container right away.",
+        "If the app stops at once on SIGTERM, requests that load balancers still route to the pod during those few seconds hit a closed door, and requests already in flight are cut halfway. That window is the gap."
+      ],
+      "flow": [
+        {"label": "Pod deleted", "tone": "ink"},
+        {"label": "Endpoints removed, load balancers catch up seconds later", "tone": "amber"},
+        {"label": "SIGTERM sent right away", "tone": "red"}
+      ]
+    },
+    {
+      "kind": "text",
+      "heading": "The fix: wait, drain, exit",
+      "paragraphs": [
+        "A preStop hook runs before SIGTERM is sent. A short sleep there (about 10 seconds) holds SIGTERM back until traffic has moved away from the pod.",
+        "Then the app shuts down gracefully: Spring Boot stops accepting new requests and lets in-flight ones finish, up to spring.lifecycle.timeout-per-shutdown-phase.",
+        "All of it has to fit inside terminationGracePeriodSeconds, which is counted from the delete and includes the preStop time. When it runs out, Kubernetes sends SIGKILL. So pick numbers that add up: preStop + drain + spare ≤ grace period."
+      ],
+      "equation": ["preStop 10s", "+", "drain 20s", "+", "spare", "≤", "grace 45s"]
+    },
+    {
+      "kind": "analogy",
+      "heading": "In everyday life",
+      "story": "A shop closing for the night. First you flip the sign to CLOSED so nobody new walks in, but people already crossing the street still arrive, so you wait a moment. Then you serve everyone at the counter. At closing time the door gets locked, ready or not.",
+      "mapping": [
+        ["Flip the sign to CLOSED", "Pod removed from the Service's endpoints"],
+        ["Wait for people crossing the street", "preStop sleep while load balancers catch up"],
+        ["Serve everyone at the counter", "Graceful drain of in-flight requests"],
+        ["Lock the door at closing time", "Grace period ends, then SIGKILL"]
+      ]
+    },
+    {
+      "kind": "uses",
+      "heading": "Where you'll see it",
+      "items": [
+        "Rolling deploys of a payment or top-up API, where a cut request can leave a debit without its matching credit.",
+        "Node drains during cluster upgrades or autoscaler scale-down, which evict pods exactly like a deploy does.",
+        "Preemptible or spot nodes being reclaimed, where the shutdown budget is short and fixed."
+      ],
+      "skip": "A queue consumer that gets no Service traffic doesn't need the preStop sleep. It needs to stop pulling new messages and finish or release the ones it holds."
+    },
+    {
+      "kind": "code",
+      "heading": "Mistake vs. better",
+      "mistake": {
+        "title": "Mistake",
+        "lines": [
+          "# deployment.yaml (pod template)",
+          "spec:                      # grace: default 30s",
+          "  containers:",
+          "    - name: payments-api",
+          "      # no preStop hook",
+          "# application.yml (Boot 2.x)",
+          "server:",
+          "  shutdown: immediate       # Boot < 3.4"
+        ]
+      },
+      "better": {
+        "title": "Better",
+        "lines": [
+          "# deployment.yaml (pod template)",
+          "spec:",
+          "  terminationGracePeriodSeconds: 45",
+          "  containers:",
+          "    - name: payments-api",
+          "      lifecycle:",
+          "        preStop:",
+          "          sleep: {seconds: 10}   # K8s 1.30+",
+          "# application.yml",
+          "server:",
+          "  shutdown: graceful        # default in Boot 3.4+",
+          "spring:",
+          "  lifecycle:",
+          "    timeout-per-shutdown-phase: 20s"
+        ]
+      },
+      "note": "On older clusters, use an exec preStop hook that runs sleep 10 (the image needs a shell). Graceful shutdown narrows the window but doesn't replace idempotency keys: retries still need to be safe."
+    },
+    {
+      "kind": "checklist",
+      "heading": "Mid-level check",
+      "items": [
+        "Explain why SIGTERM races endpoint removal",
+        "Size the preStop sleep, drain timeout and grace period so they add up",
+        "Know your Spring Boot version's shutdown default",
+        "Prove it with a load test during a rollout"
+      ]
+    },
+    {
+      "kind": "interview",
+      "heading": "Interview question",
+      "question": "Why can a pod still receive requests after it gets SIGTERM, and how do you make rollouts lossless?",
+      "answer": "Endpoint removal and SIGTERM happen in parallel, and load balancers update their routing a few seconds after the pod is marked for deletion. I add a short preStop sleep so traffic moves away first, enable graceful shutdown so in-flight requests finish, and set terminationGracePeriodSeconds above preStop plus drain time. I verify it by load-testing during a rollout, and I keep idempotency keys on payment endpoints so retries stay safe."
+    }
+  ],
+  "exercise": {
+    "title": "Count the errors, then fix them",
+    "minutes": 20,
+    "steps": [
+      "Run a small Spring Boot app with a 3-second endpoint, 2 replicas, on a local kind cluster.",
+      "Load it from a pod inside the cluster with hey or k6. Port-forward skips the Service, so it hides the problem.",
+      "Run kubectl rollout restart and count the non-2xx responses.",
+      "Add the preStop sleep and graceful shutdown, then repeat. Aim for zero."
+    ]
+  }
+}

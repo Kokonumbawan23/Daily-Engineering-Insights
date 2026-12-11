@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""One command for the daily insight video.
+
+  python3 make_video.py script.json OUTDIR [--force] [--check-only]
+
+1. checks the setup (Pillow, ffmpeg, bundled fonts and icon masks)
+2. layout check: renders ~45 sample frames, reports overlapping text/objects
+   (OUTDIR/check/layout-report.txt) and saves OUTDIR/check/contact-sheet.png
+   to look at; stops here if it finds overlaps, unless --force
+3. renders OUTDIR/insight-<date>.mp4 and OUTDIR/insight-<date>-poster.png,
+   and copies the script to OUTDIR/script.json
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def setup_ok():
+    bad = []
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        bad.append("Pillow missing: pip install pillow")
+    if not shutil.which("ffmpeg"):
+        bad.append("ffmpeg missing: apt-get install -y ffmpeg (or pip install imageio-ffmpeg and put its binary on PATH)")
+    for f in ("Inter-Bold.otf", "DejaVuSansMono.ttf"):
+        if not os.path.exists(os.path.join(HERE, "fonts", f)):
+            bad.append(f"font missing: fonts/{f}")
+    if not os.path.isdir(os.path.join(HERE, "assets", "png")):
+        bad.append("icon masks missing: assets/png (run tools/make_masks.py with cairosvg)")
+    return bad
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    script, out = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    bad = setup_ok()
+    if bad:
+        sys.exit("setup problem:\n  " + "\n  ".join(bad))
+    content = json.load(open(script))
+    for k in ("date", "eyebrow", "topic", "scenes"):
+        if k not in content:
+            sys.exit(f"script is missing '{k}'")
+    os.makedirs(out, exist_ok=True)
+    render = [sys.executable, os.path.join(HERE, "render.py"), script]
+    t0 = time.time()
+    rc = subprocess.run(render + [os.path.join(out, "check"), "--check"]).returncode
+    print(f"layout check took {time.time() - t0:.0f}s")
+    if rc and "--force" not in sys.argv:
+        sys.exit("layout check found overlaps (see check/layout-report.txt); fix the script and run again, or pass --force")
+    if "--check-only" in sys.argv:
+        return
+    mp4 = os.path.join(out, f"insight-{content['date']}.mp4")
+    subprocess.run(render + [mp4], check=True)
+    poster_t = content.get("poster_at", content["scenes"][0]["dur"] - 0.25)
+    poster = os.path.join(out, f"insight-{content['date']}-poster.png")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(poster_t), "-i", mp4, "-frames:v", "1", poster], check=True)
+    if os.path.abspath(script) != os.path.join(out, "script.json"):
+        shutil.copy(script, os.path.join(out, "script.json"))
+    print(f"done in {time.time() - t0:.0f}s:\n  {mp4}\n  {poster}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node / Bun
+node_modules/
+bun.lockb
+
+# Renders and media (videos live in the site's bucket, not in git)
+*.mp4
+*.mov
+*.webm
+out/
+work/
+check/
+renders/
+site/media/
+
+# Built kit (make it with site/tools/build_kit.sh)
+insight-kit/
+insight-kit.zip
+*.zip
+
+# Secrets
+.env
+.env.*
+!.env.example

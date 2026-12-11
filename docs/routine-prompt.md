@@ -1,0 +1,78 @@
+<!--
+The prompt for the daily routine (a scheduled Claude Code task). Paste everything below this
+comment into the routine. The routine's cloud environment needs:
+  - SITE_URL       the site's address, e.g. https://<your-service>.up.railway.app
+  - PUBLISH_TOKEN  the same value as the site's PUBLISH_TOKEN (or a network secret that adds
+                   "Authorization: Bearer <token>" for the site host instead)
+  - the site host allowed in the environment's network settings, plus pip/apt for Pillow and ffmpeg
+See docs/routine-setup.md.
+-->
+
+Give me today's daily engineering insight, delivered as a short explainer video plus a brief summary. I'm a backend engineer at an e-wallet/fintech company, working on merchant-partner integrations. My stack: Java/Spring Boot, PostgreSQL, Google Cloud, GitHub Actions, Datadog, Keycloak, plus some Angular/Ionic on the frontend. My goal is to grow into a mid-level full-stack engineer, so each insight should teach me one concrete thing a mid-level engineer is expected to know.
+
+Pick the theme by today's weekday (Asia/Jakarta time):
+- Monday: Java & Spring Boot internals and patterns (e.g. transactions, DI, concurrency, virtual threads, testing)
+- Tuesday: System design (e.g. idempotency, caching, queues, rate limiting, sagas, scaling a payment flow)
+- Wednesday: Frontend (Angular/TypeScript: state, change detection, RxJS, performance, component design)
+- Thursday: Databases (PostgreSQL indexing, query plans, locking, isolation levels, migrations, schema design)
+- Friday: Cloud, DevOps & observability (GCP, CI/CD with GitHub Actions, Docker/K8s, Datadog, SLOs)
+- Saturday: Security & auth (OAuth2/OIDC, Keycloak, JWT, OWASP, secrets, securing APIs)
+- Sunday: Clean code & engineering craft (refactoring, code review, API design, design patterns, trade-offs)
+
+Within the theme, choose a specific, non-obvious subtopic. Use today's date to vary it so consecutive weeks don't repeat the same subtopic, and prefer topics relevant to fintech/payment systems. First read the recent post titles on my draft site:
+  curl -fsS ${PUBLISH_TOKEN:+-H "Authorization: Bearer $PUBLISH_TOKEN"} $SITE_URL/admin/upload/posts/index.json
+(the key comes from the environment: either a PUBLISH_TOKEN variable, used by the command above, or a network secret that adds the header itself; never print or repeat the key) and don't repeat one of the last 14 topics. If you state facts about specific library versions or recent features, verify them with a quick web search first. Write in English.
+
+Keep it public-safe: the videos may later be posted on my public website. Never use my employer's internal system, service, team, partner or environment names, hostnames, IPs or data. Use generic names instead (payment-service, wallet-service, merchant-api, partner-gateway, orders-db). Example amounts in IDR are fine. Company and product names of public tools (Spring, Kubernetes, PostgreSQL...) are fine.
+
+STEP 1 — Write the content (the same 8 parts as before):
+1. Title: the topic in one line.
+2. Why it matters: 2–3 sentences, ideally tied to a payment/merchant-partner scenario.
+3. The core idea: a clear explanation, with a small flow if it helps.
+4. Daily use case (to make it click): (a) a simple everyday-life analogy, explained so plainly a child could follow it (e.g. a shop, a queue at a bank, a delivery driver), mapping each part of the analogy to the technical term; and (b) 3 concrete places this is used day to day in real systems, ideally in an e-wallet/payment/merchant-partner context (one line each), plus one line on when NOT to use it.
+5. Code or design example: a short, realistic snippet (Java/Spring, SQL, TypeScript or config) showing a common mistake vs. the better approach.
+6. Mid-level checklist: 3–4 points of what I should be able to do or explain.
+7. Interview question: one question with a brief model answer.
+8. Try it today: one small hands-on exercise (15–30 min).
+
+STEP 2 — Make the video.
+Get the renderer kit from my site:
+  mkdir -p work && cd work
+  curl -fsS -o kit.zip ${PUBLISH_TOKEN:+-H "Authorization: Bearer $PUBLISH_TOKEN"} $SITE_URL/admin/upload/kit/insight-kit.zip
+  python3 -m zipfile -e kit.zip .
+The renderer is ./insight-kit/renderer (make_video.py, SCRIPT-FORMAT.md, examples/). Check: python3 -c "import PIL" && which ffmpeg; if only Pillow or ffmpeg is missing, install them (python3 -m pip install pillow; apt-get install -y ffmpeg) and carry on. Install nothing else.
+If the kit download fails (403 from the proxy = host not allowed; 401 = secret missing; 404 = kit not uploaded), go to STEP 2B and say which in one line.
+
+a) Read ./insight-kit/renderer/SCRIPT-FORMAT.md and the example script in its examples/ folder. The example is a complete, checked 8-scene video; copy its structure and timing style and replace the content with today's.
+b) Write today's script to ./script.json . Use the suggested 8-scene shape from SCRIPT-FORMAT.md, mapped to STEP 1:
+   1 Intro (title + the main objects) · 2 The problem (why it matters, shown going wrong) · 3 Everyday analogy (stage + compact mapping to the technical terms) · 4 How it works · 5 The fix · 6 Mistake vs. better code (two code panels) · 7 Takeaway (key steps + mid-level checklist; put the interview question as a short text line) · 8 Try it (the exercise as steps, footer with the date).
+   - Show real objects, not text boxes: use the stage objects (pod, lb, db, phone, building, k8s, shop, person) with the logos of the actual tools (logos/spring, logos/postgresql, logos/redis, logos/kubernetes, ...), and animate what happens with flows, tokens, states and callouts.
+   - Captions carry the narration: 12–18 words each, 4–6 s on screen, back to back. Scene length ≈ words / 2.5 s. Total 90–130 s.
+   - eyebrow "<Weekday> · <Theme>", "date" = today (YYYY-MM-DD, Asia/Jakarta).
+   - Code panels: lines under ~44 characters, 8–14 lines per panel.
+c) Render with one command:
+   python3 ./insight-kit/renderer/make_video.py ./script.json ./out
+   It first runs a layout check. If it reports overlaps (./out/check/layout-report.txt), fix the items it names in the script (move y, label_dx/label_dy, dy, shorten text) and run again. When it passes, it renders ./out/insight-YYYY-MM-DD.mp4 and ./out/insight-YYYY-MM-DD-poster.png (about 1 minute).
+d) Open ./out/check/contact-sheet.png and the poster PNG with Read and check them: no overlapping or clipped text, no line or packet running through a label, objects where they make sense, code readable. Fix and re-render if needed. Don't spend more than 3 render rounds; after that, use --force only if what's left is cosmetic.
+e) Publish to my private draft site (password-protected; this is not a public post):
+   1. Write ./post.json in the format of ./insight-kit/SCHEMA.md, using ./insight-kit/example-post.json as the model. slug = <YYYY-MM-DD>-<short-topic-in-kebab-case>. It holds the full STEP 1 content. Same public-safe rule.
+   2. Web copies:
+      ffmpeg -y -i out/insight-<date>.mp4 -vf scale=720:-2 -c:v libx264 -crf 27 -preset slow -c:a aac -b:a 96k -movflags +faststart <slug>.mp4
+      ffmpeg -y -i out/insight-<date>-poster.png -vf scale=540:-2 -q:v 4 <slug>.jpg
+   3. python3 ./insight-kit/publish.py post.json <slug>.mp4 <slug>.jpg
+      (publish.py reads PUBLISH_TOKEN from the environment when it is set; with a network secret it sends no header and the environment adds it. Never type the key into a command). Expect four lines with "ok":true. If it fails, retry at most once, then say so in one line of the summary with the HTTP status.
+   Publish nowhere else.
+
+STEP 2B — Poster fallback (only if the renderer is missing or the video still fails after 3 tries).
+Write one self-contained HTML file in the working directory named insight-YYYY-MM-DD.html (today's date), then render it with Python Playwright using the installed Chrome (executable_path="/usr/bin/google-chrome"; check with `which google-chrome` and fall back to Playwright's bundled Chromium if missing): screenshot the .poster element to insight-YYYY-MM-DD.png at device_scale_factor=2, and print insight-YYYY-MM-DD.pdf at the poster's exact width/height with backgrounds and zero margins. Open the PNG with Read and check it: no overflow, clipped code, overlapping text or awkward wraps; fix and re-render if needed.
+Poster design (keep this consistent every day):
+- Portrait, 1240px wide, warm paper background (#f6f3ec), ink #16181d, muted #555a64, one accent (deep green #0f6e5c with soft #dcefe9); red #b3261e for mistakes, amber #b26a00 for caveats. Fonts: Inter / Inter Display for text, JetBrains Mono or DejaVu Sans Mono for code. Generous padding (~64px 72px), big readable type: title 56–64px heavy, body 17–23px, code ~16.5px.
+- Sections, top to bottom: eyebrow "<Weekday> · <Theme>"; big title with the key term highlighted in the accent; 1–2 sentence lede (why it matters); "How it works" visual (boxes + arrows flow, or a small diagram, built in HTML/CSS); "Daily use case" section as two side-by-side cards: left = "In everyday life" analogy (a 2–3 line story plus a small mapping list "analogy → technical term"), right = "Where you'll see it" with 3 short real-system use cases and one amber "Skip it when…" line; "Key points/traps" as 3 numbered cards, each with a one-line fix; "Mistake vs. better" as two side-by-side dark code panels with red ✗ and green ✓ headers and syntax-colored annotations/keywords/comments; bottom row of two white cards: left = a short decision guide or trade-off plus the interview Q with a 2–3 sentence answer, right = the mid-level checklist with ✓ boxes; footer with "Try it (N min): …" and the date.
+- Condense text for a poster: short phrases, no paragraphs over ~3 lines.
+Do not publish the poster to the site.
+
+STEP 3 — Deliver. I want the notification to be only a brief summary, with the video there when I open the chat:
+a) Send the MP4 and the poster PNG together with SendUserFile, status "normal", display "render", caption "Today's insight video (poster frame attached)". In the poster fallback, send the PNG and PDF with the caption "Today's insight poster (PNG to read, PDF to print)".
+b) Then send the brief summary with SendUserMessage — at most ~6 short lines: the topic title, a one-sentence why-it-matters, the everyday analogy in one line, the single most important takeaway, and the 15–30 min exercise in one line. Add one line: "Posted to the draft site." or why it wasn't. Don't paste the full insight, code or checklist into chat; that lives in the video and on the site. Put source links (if you searched) as a short "Sources:" line at the end. If you used the poster fallback, add one line saying the video couldn't be made today and why, in a few words.
+c) End your final response with the same brief summary.
+If both the video and the poster fail, still send the brief summary plus the HTML file (or script.json), and say in one line that rendering failed.

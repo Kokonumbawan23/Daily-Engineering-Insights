@@ -1,0 +1,1269 @@
+{
+ "date": "2026-12-11",
+ "eyebrow": "Friday · Cloud & DevOps",
+ "topic": "Graceful shutdown on Kubernetes: deploys that don't drop payments",
+ "crf": 20,
+ "scenes": [
+  {
+   "chapter": "Intro",
+   "dur": 6,
+   "parts": [
+    {
+     "type": "title",
+     "y": 420,
+     "at": 0.2,
+     "eyebrow": "Friday · Cloud, DevOps & observability",
+     "lines": [
+      [
+       "Deploys that",
+       false
+      ],
+      [
+       "don't drop",
+       false
+      ],
+      [
+       "payments.",
+       true
+      ]
+     ],
+     "sub": "Graceful shutdown on Kubernetes for Spring Boot services, so a rollout never cuts a payment in half."
+    },
+    {
+     "type": "stage",
+     "at": 1.6,
+     "objects": [
+      {
+       "id": "ph",
+       "kind": "phone",
+       "x": 190,
+       "y": 1500,
+       "scale": 0.75,
+       "at": 1.8
+      },
+      {
+       "id": "lb",
+       "kind": "lb",
+       "x": 540,
+       "y": 1500,
+       "scale": 0.75,
+       "at": 2.0
+      },
+      {
+       "id": "pod",
+       "kind": "pod",
+       "x": 870,
+       "y": 1500,
+       "scale": 0.7,
+       "at": 2.2
+      }
+     ],
+     "links": [
+      {
+       "a": "ph",
+       "b": "lb",
+       "at": 2.2
+      },
+      {
+       "a": "lb",
+       "b": "pod",
+       "at": 2.4
+      }
+     ],
+     "flows": [
+      {
+       "a": "ph",
+       "b": "lb",
+       "start": 2.6,
+       "every": 0.5,
+       "travel": 0.9
+      },
+      {
+       "a": "lb",
+       "b": "pod",
+       "start": 3.5,
+       "every": 0.5,
+       "travel": 0.9
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0.4,
+     "b": 6.0,
+     "text": "Today: how to ship a new version without cutting payments in half."
+    }
+   ]
+  },
+  {
+   "chapter": "Problem",
+   "dur": 14,
+   "heading": "The problem",
+   "kicker": "14:00, you roll out payment-service v2",
+   "parts": [
+    {
+     "type": "stage",
+     "objects": [
+      {
+       "id": "ph",
+       "kind": "phone",
+       "x": 190,
+       "y": 580,
+       "scale": 0.8,
+       "at": 0.2,
+       "label": "Partner app"
+      },
+      {
+       "id": "lb",
+       "kind": "lb",
+       "x": 560,
+       "y": 600,
+       "scale": 0.8,
+       "at": 0.4,
+       "label": "Load balancer",
+       "label_dx": 190,
+       "label_dy": -60
+      },
+      {
+       "id": "v1",
+       "kind": "pod",
+       "x": 330,
+       "y": 900,
+       "scale": 0.72,
+       "at": 0.6,
+       "label": "payment-service v1",
+       "states": [
+        {
+         "at": 8.6,
+         "state": "dead"
+        }
+       ]
+      },
+      {
+       "id": "v2",
+       "kind": "pod",
+       "x": 800,
+       "y": 900,
+       "scale": 0.72,
+       "at": 1.6,
+       "label": "v2 (new)",
+       "label_color": "accent"
+      },
+      {
+       "id": "db",
+       "kind": "db",
+       "x": 220,
+       "y": 1230,
+       "scale": 0.72,
+       "at": 0.8,
+       "label": "Wallet DB"
+      },
+      {
+       "id": "bank",
+       "kind": "building",
+       "x": 800,
+       "y": 1230,
+       "scale": 0.66,
+       "at": 1.0,
+       "label": "Biller"
+      }
+     ],
+     "links": [
+      {
+       "a": "ph",
+       "b": "lb",
+       "at": 0.6
+      },
+      {
+       "a": "lb",
+       "b": "v1",
+       "at": 0.8
+      },
+      {
+       "a": "lb",
+       "b": "v2",
+       "at": 1.8
+      },
+      {
+       "a": "v1",
+       "b": "db",
+       "at": 1.0
+      },
+      {
+       "a": "v1",
+       "b": "bank",
+       "at": 1.2
+      }
+     ],
+     "flows": [
+      {
+       "a": "ph",
+       "b": "lb",
+       "start": 0.8,
+       "every": 0.8,
+       "travel": 0.9,
+       "stop": 12
+      },
+      {
+       "a": "lb",
+       "b": "v1",
+       "start": 1.7,
+       "every": 1.6,
+       "travel": 1.0,
+       "cut_at": 8.6
+      },
+      {
+       "a": "lb",
+       "b": "v2",
+       "start": 2.5,
+       "every": 1.6,
+       "travel": 1.0
+      },
+      {
+       "a": "v1",
+       "b": "db",
+       "start": 4.2,
+       "every": 9,
+       "travel": 1.0,
+       "color": "amber"
+      },
+      {
+       "a": "v1",
+       "b": "bank",
+       "start": 6.4,
+       "every": 9,
+       "travel": 2.6,
+       "color": "amber",
+       "cut_at": 8.6
+      }
+     ],
+     "callouts": [
+      {
+       "obj": "db:top",
+       "text": "debited",
+       "color": "accent",
+       "icon": "check",
+       "at": 5.2,
+       "dy": -50
+      },
+      {
+       "obj": "bank:top",
+       "text": "no reply",
+       "color": "red",
+       "icon": "x",
+       "at": 9.4,
+       "dy": -50
+      },
+      {
+       "obj": "ph:top",
+       "text": "502, retrying",
+       "color": "red",
+       "icon": "x",
+       "at": 10.2,
+       "dy": -50
+      }
+     ]
+    },
+    {
+     "type": "chips",
+     "items": [
+      {
+       "at": 11.4,
+       "y": 1420,
+       "tone": "bad",
+       "text": "Wallet debited, top-up unknown: a stuck or double charge"
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.0,
+     "text": "You roll out a new payment-service version. Kubernetes replaces the old pods."
+    },
+    {
+     "a": 4.0,
+     "b": 8.5,
+     "text": "A partner's top-up is halfway: wallet already debited, biller call still running."
+    },
+    {
+     "a": 8.5,
+     "b": 14,
+     "text": "The old pod exits mid-request. The partner gets a 502 and retries: a stuck or double charge."
+    }
+   ]
+  },
+  {
+   "chapter": "Analogy",
+   "dur": 16,
+   "heading": "Think of a shop closing",
+   "kicker": "A pod shutting down is closing time",
+   "parts": [
+    {
+     "type": "stage",
+     "objects": [
+      {
+       "id": "shop",
+       "kind": "shop",
+       "x": 560,
+       "y": 720,
+       "scale": 1.0,
+       "at": 0.1,
+       "states": [
+        {
+         "at": 12.3,
+         "state": "faded"
+        }
+       ]
+      }
+     ],
+     "callouts": [
+      {
+       "obj": "shop:sign",
+       "text": "OPEN",
+       "color": "accent",
+       "at": 0.3,
+       "until": 1.6,
+       "dy": -40
+      },
+      {
+       "obj": "shop:sign",
+       "text": "CLOSED",
+       "color": "red",
+       "at": 1.6,
+       "dy": -40
+      }
+     ],
+     "walkers": [
+      {
+       "path": [
+        [
+         70,
+         1000
+        ],
+        "shop:door"
+       ],
+       "start": 0.4,
+       "dur": 5.4,
+       "hold": 0.4,
+       "color": "accent"
+      },
+      {
+       "path": [
+        [
+         150,
+         1060
+        ],
+        [
+         300,
+         980
+        ],
+        [
+         150,
+         1060
+        ]
+       ],
+       "start": 2.0,
+       "dur": 3.0,
+       "color": "blue",
+       "refused_at": 1.4
+      },
+      {
+       "path": [
+        "shop:door",
+        [
+         400,
+         880
+        ],
+        [
+         1000,
+         1010
+        ]
+       ],
+       "start": 8.2,
+       "dur": 3.0,
+       "color": "accent",
+       "badge": "check"
+      },
+      {
+       "path": [
+        "shop:door",
+        [
+         400,
+         880
+        ],
+        [
+         1000,
+         1010
+        ]
+       ],
+       "start": 9.2,
+       "dur": 3.0,
+       "color": "amber",
+       "badge": "check"
+      }
+     ],
+     "tokens": [
+      {
+       "at": 12.3,
+       "from": [
+        540,
+        460
+       ],
+       "to": "shop:door",
+       "dy": -70,
+       "icon": "icons/lock",
+       "color": "ink",
+       "label": "locked",
+       "travel": 0.7
+      }
+     ]
+    },
+    {
+     "type": "mapping",
+     "compact": true,
+     "y": 1110,
+     "gap": 14,
+     "items": [
+      {
+       "n": 1,
+       "at": 0.4,
+       "left": "Flip the sign",
+       "right": "leave the Service endpoints"
+      },
+      {
+       "n": 2,
+       "at": 4.0,
+       "left": "Wait for walkers",
+       "right": "preStop sleep"
+      },
+      {
+       "n": 3,
+       "at": 8.0,
+       "left": "Serve the counter",
+       "right": "graceful drain"
+      },
+      {
+       "n": 4,
+       "at": 12.0,
+       "left": "Lock the door",
+       "right": "grace ends, SIGKILL"
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.0,
+     "text": "Closing a shop: first flip the sign to CLOSED, so no new customers walk in."
+    },
+    {
+     "a": 4.0,
+     "b": 8.0,
+     "text": "People already crossing the street still arrive. Wait a moment for them."
+    },
+    {
+     "a": 8.0,
+     "b": 12.0,
+     "text": "Serve everyone already at the counter. Don't throw them out mid-purchase."
+    },
+    {
+     "a": 12.0,
+     "b": 16,
+     "text": "At closing time the door gets locked, ready or not."
+    }
+   ]
+  },
+  {
+   "chapter": "How it works",
+   "dur": 20,
+   "heading": "What really happens",
+   "kicker": "Two things start at the same moment",
+   "parts": [
+    {
+     "type": "stage",
+     "objects": [
+      {
+       "id": "k8s",
+       "kind": "k8s",
+       "x": 180,
+       "y": 520,
+       "scale": 0.7,
+       "at": 0.1,
+       "label": "Kubernetes"
+      },
+      {
+       "id": "lb",
+       "kind": "lb",
+       "x": 540,
+       "y": 820,
+       "scale": 0.72,
+       "at": 0.2,
+       "label": "Load balancer"
+      },
+      {
+       "id": "v1",
+       "kind": "pod",
+       "x": 200,
+       "y": 840,
+       "scale": 0.68,
+       "at": 0.3,
+       "label": "v1",
+       "states": [
+        {
+         "at": 2.9,
+         "state": "dead"
+        },
+        {
+         "at": 8.4,
+         "state": "gone"
+        }
+       ],
+       "badge_dx": -72
+      },
+      {
+       "id": "v2",
+       "kind": "pod",
+       "x": 880,
+       "y": 820,
+       "scale": 0.68,
+       "at": 0.4,
+       "label": "v2",
+       "label_color": "accent"
+      }
+     ],
+     "links": [
+      {
+       "a": "lb",
+       "b": "v1",
+       "at": 0.5,
+       "until": 8.4
+      },
+      {
+       "a": "lb",
+       "b": "v2",
+       "at": 0.5
+      }
+     ],
+     "card": {
+      "x": 470,
+      "y": 370,
+      "w": 530,
+      "at": 0.3,
+      "title": "Service endpoints",
+      "rows": [
+       {
+        "text": "10.4.1.7  v1",
+        "strike_at": 2.5
+       },
+       {
+        "text": "10.4.2.9  v2"
+       }
+      ]
+     },
+     "flows": [
+      {
+       "a": "lb",
+       "b": "v1",
+       "start": 0.6,
+       "every": 0.7,
+       "travel": 0.8,
+       "stop": 7.6,
+       "refuse_from": 2.9,
+       "refuse_to": 7.6
+      },
+      {
+       "a": "lb",
+       "b": "v2",
+       "start": 0.9,
+       "every": 0.7,
+       "travel": 1.0
+      }
+     ],
+     "tokens": [
+      {
+       "at": 1.8,
+       "from": "k8s",
+       "to": "v1:top",
+       "icon": "icons/bolt",
+       "color": "red",
+       "label": "SIGTERM",
+       "travel": 0.9,
+       "until": 8.4,
+       "dy": -34
+      },
+      {
+       "at": 1.8,
+       "from": "k8s",
+       "to": [
+        480,
+        440
+       ],
+       "icon": "x",
+       "color": "ink",
+       "travel": 0.6,
+       "until": 2.7,
+       "arc": 20
+      },
+      {
+       "at": 6.7,
+       "from": "k8s",
+       "to": "lb:top",
+       "icon": "icons/clock",
+       "color": "ink",
+       "label": "LB updated",
+       "travel": 0.9,
+       "until": 20,
+       "dy": -34,
+       "label_side": "right",
+       "arc": 20
+      }
+     ]
+    },
+    {
+     "type": "timeline",
+     "y": 1000,
+     "t0": 0,
+     "t1": 10,
+     "step": 2,
+     "tracks": [
+      {
+       "label": "Traffic still routed to the pod",
+       "at": 6.4,
+       "segs": [
+        {
+         "a": 0,
+         "b": 4,
+         "text": "still arriving",
+         "color": "accent",
+         "at": 6.6
+        },
+        {
+         "a": 4,
+         "b": 10,
+         "text": "removed",
+         "color": "grey",
+         "at": 7.3
+        }
+       ]
+      },
+      {
+       "label": "App accepting requests",
+       "at": 11.3,
+       "segs": [
+        {
+         "a": 0,
+         "b": 0.3,
+         "text": "",
+         "color": "accent",
+         "at": 11.4,
+         "dur": 0.2
+        },
+        {
+         "a": 0.3,
+         "b": 10,
+         "text": "stopped",
+         "color": "red",
+         "at": 11.6
+        }
+       ]
+      }
+     ],
+     "gap": {
+      "a": 0.3,
+      "b": 4,
+      "at": 15.2,
+      "label": "THE GAP: requests refused",
+      "label_y": 1340
+     }
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.0,
+     "text": "When a pod is deleted, Kubernetes does two things at the same time."
+    },
+    {
+     "a": 5.0,
+     "b": 10.0,
+     "text": "It removes the pod from the Service and sends SIGTERM. Load balancers only learn seconds later."
+    },
+    {
+     "a": 10.0,
+     "b": 15.0,
+     "text": "If the app stops on SIGTERM, requests still routed to it are refused."
+    },
+    {
+     "a": 15.0,
+     "b": 20,
+     "text": "That window is the gap. It's where payments fail during deploys."
+    }
+   ]
+  },
+  {
+   "chapter": "The fix",
+   "dur": 18,
+   "heading": "The fix: wait, drain, exit",
+   "kicker": "Everything fits inside one grace period",
+   "parts": [
+    {
+     "type": "stage",
+     "objects": [
+      {
+       "id": "k8s",
+       "kind": "k8s",
+       "x": 180,
+       "y": 520,
+       "scale": 0.7,
+       "at": 0.1,
+       "label": "Kubernetes"
+      },
+      {
+       "id": "lb",
+       "kind": "lb",
+       "x": 540,
+       "y": 820,
+       "scale": 0.72,
+       "at": 0.2,
+       "label": "Load balancer"
+      },
+      {
+       "id": "v1",
+       "kind": "pod",
+       "x": 200,
+       "y": 840,
+       "scale": 0.68,
+       "at": 0.3,
+       "label": "v1",
+       "states": [
+        {
+         "at": 1.5,
+         "state": "wait"
+        },
+        {
+         "at": 9.0,
+         "state": "gone"
+        }
+       ],
+       "nobadge": true
+      },
+      {
+       "id": "v2",
+       "kind": "pod",
+       "x": 880,
+       "y": 820,
+       "scale": 0.68,
+       "at": 0.4,
+       "label": "v2",
+       "label_color": "accent"
+      }
+     ],
+     "links": [
+      {
+       "a": "lb",
+       "b": "v1",
+       "at": 0.5,
+       "until": 5.0
+      },
+      {
+       "a": "lb",
+       "b": "v2",
+       "at": 0.5
+      }
+     ],
+     "card": {
+      "x": 470,
+      "y": 370,
+      "w": 530,
+      "at": 0.3,
+      "title": "Service endpoints",
+      "rows": [
+       {
+        "text": "10.4.1.7  v1",
+        "strike_at": 1.5
+       },
+       {
+        "text": "10.4.2.9  v2"
+       }
+      ]
+     },
+     "flows": [
+      {
+       "a": "lb",
+       "b": "v1",
+       "start": 0.6,
+       "every": 0.7,
+       "travel": 0.8,
+       "stop": 4.2
+      },
+      {
+       "a": "lb",
+       "b": "v2",
+       "start": 0.9,
+       "every": 0.7,
+       "travel": 1.0
+      }
+     ],
+     "tokens": [
+      {
+       "at": 1.0,
+       "from": "k8s",
+       "to": "v1:top",
+       "icon": "icons/hourglass",
+       "color": "amber",
+       "label": "preStop sleep 10s",
+       "travel": 0.8,
+       "until": 5.9,
+       "dy": -34
+      },
+      {
+       "at": 1.0,
+       "from": "k8s",
+       "to": [
+        480,
+        440
+       ],
+       "icon": "x",
+       "color": "ink",
+       "travel": 0.5,
+       "until": 1.7,
+       "arc": 20
+      },
+      {
+       "at": 4.0,
+       "from": "k8s",
+       "to": "lb:top",
+       "icon": "icons/clock",
+       "color": "ink",
+       "label": "LB updated",
+       "travel": 0.9,
+       "until": 18,
+       "dy": -34,
+       "arc": 20
+      },
+      {
+       "at": 5.9,
+       "from": "k8s",
+       "to": "v1:top",
+       "icon": "icons/bolt",
+       "color": "ink",
+       "label": "SIGTERM",
+       "travel": 0.7,
+       "until": 9.0,
+       "dy": -34
+      }
+     ],
+     "callouts": [
+      {
+       "obj": "v1",
+       "text": "draining in-flight requests",
+       "color": "amber",
+       "at": 6.7,
+       "until": 8.5,
+       "dy": 170
+      },
+      {
+       "obj": "v1",
+       "text": "exited cleanly",
+       "color": "accent",
+       "icon": "check",
+       "at": 8.5,
+       "until": 9.6,
+       "dy": 170
+      }
+     ]
+    },
+    {
+     "type": "timeline",
+     "y": 1000,
+     "t0": 0,
+     "t1": 45,
+     "step": 5,
+     "tracks": [
+      {
+       "label": "Traffic to the pod",
+       "at": 9.700000000000001,
+       "segs": [
+        {
+         "a": 0,
+         "b": 5,
+         "text": "routed",
+         "color": "accent",
+         "at": 9.675,
+         "dur": 0.5
+        },
+        {
+         "a": 5,
+         "b": 45,
+         "text": "no new traffic",
+         "color": "grey",
+         "at": 10.06
+        }
+       ]
+      },
+      {
+       "label": "Pod shutdown",
+       "at": 9.8,
+       "segs": [
+        {
+         "a": 0,
+         "b": 10,
+         "text": "preStop 10s",
+         "color": "amber",
+         "at": 9.84
+        },
+        {
+         "a": 10,
+         "b": 30,
+         "text": "drain up to 20s",
+         "color": "accent",
+         "at": 11.93
+        },
+        {
+         "a": 30,
+         "b": 45,
+         "text": "spare",
+         "color": "greysoft",
+         "at": 13.965
+        }
+       ]
+      }
+     ],
+     "markers": [
+      {
+       "t": 10,
+       "label": "SIGTERM",
+       "color": "ink",
+       "at": 11.71,
+       "dy": -40
+      },
+      {
+       "t": 45,
+       "label": "SIGKILL",
+       "color": "red",
+       "at": 14.240000000000002,
+       "dy": -40
+      }
+     ]
+    },
+    {
+     "type": "equation",
+     "y": 1360,
+     "at": 13.8,
+     "label": "The budget",
+     "h": 180,
+     "tokens": [
+      {
+       "t": "preStop 10s",
+       "c": "amber",
+       "size": 38
+      },
+      {
+       "t": "+",
+       "c": "muted",
+       "size": 38
+      },
+      {
+       "t": "drain 20s",
+       "c": "accent",
+       "size": 38
+      },
+      {
+       "t": "+",
+       "c": "muted",
+       "size": 38
+      },
+      {
+       "t": "spare",
+       "c": "muted",
+       "size": 38
+      },
+      {
+       "t": "≤",
+       "c": "ink",
+       "size": 38
+      },
+      {
+       "t": "grace 45s",
+       "c": "ink",
+       "size": 38,
+       "big": true
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.5,
+     "text": "The fix: a preStop sleep keeps the pod serving while load balancers catch up."
+    },
+    {
+     "a": 4.5,
+     "b": 9.0,
+     "text": "Only then does SIGTERM arrive. Spring Boot stops new work and drains what's in flight."
+    },
+    {
+     "a": 9.0,
+     "b": 13.6,
+     "text": "On a timeline: 10 seconds of preStop, up to 20 of drain, then the pod exits."
+    },
+    {
+     "a": 13.6,
+     "b": 18,
+     "text": "The grace period counts from the delete, so preStop + drain + spare must fit inside it."
+    }
+   ]
+  },
+  {
+   "chapter": "Code",
+   "dur": 22,
+   "heading": "Mistake vs. better",
+   "kicker": "deployment.yaml + application.yml",
+   "parts": [
+    {
+     "type": "code",
+     "panels": [
+      {
+       "kind": "bad",
+       "title": "Mistake",
+       "y": 330,
+       "at": 0.3,
+       "dim_at": 9.8,
+       "dim_to": 0.6,
+       "lines": [
+        "# deployment.yaml (pod template)",
+        "spec:          # grace: default 30s",
+        "  containers:",
+        "    - name: payment-service",
+        "      # no preStop hook",
+        "# application.yml (Boot 2.x)",
+        "server:",
+        "  shutdown: immediate  # Boot < 3.4"
+       ],
+       "highlights": [
+        {
+         "lines": [
+          4
+         ],
+         "at": 1.2
+        },
+        {
+         "lines": [
+          7
+         ],
+         "at": 2.4
+        },
+        {
+         "lines": [
+          1
+         ],
+         "at": 3.4
+        }
+       ]
+      },
+      {
+       "kind": "good",
+       "title": "Better",
+       "y": 780,
+       "at": 9.6,
+       "lines": [
+        "# deployment.yaml (pod template)",
+        "spec:",
+        "  terminationGracePeriodSeconds: 45",
+        "  containers:",
+        "    - name: payment-service",
+        "      lifecycle:",
+        "        preStop:",
+        "          sleep: {seconds: 10}  # K8s 1.30+",
+        "# application.yml",
+        "server:",
+        "  shutdown: graceful  # default in 3.4+",
+        "spring:",
+        "  lifecycle:",
+        "    timeout-per-shutdown-phase: 20s"
+       ],
+       "highlights": [
+        {
+         "lines": [
+          5,
+          7
+         ],
+         "at": 10.5
+        },
+        {
+         "lines": [
+          10
+         ],
+         "at": 12.3
+        },
+        {
+         "lines": [
+          13
+         ],
+         "at": 14.0
+        },
+        {
+         "lines": [
+          2
+         ],
+         "at": 16.3
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "at": 17.2,
+     "y": 1452,
+     "size": 27,
+     "color": "muted",
+     "font": "med",
+     "text": "Older clusters: use an exec preStop that runs sleep 10 (needs a shell in the image)."
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.0,
+     "text": "The mistake: no preStop hook, immediate shutdown, and the default 30-second grace."
+    },
+    {
+     "a": 5.0,
+     "b": 10.0,
+     "text": "Requests in the gap get refused, and in-flight debits are cut halfway."
+    },
+    {
+     "a": 10.0,
+     "b": 16.0,
+     "text": "Better: sleep 10 seconds in preStop, then shut down gracefully with a 20-second drain."
+    },
+    {
+     "a": 16.0,
+     "b": 22,
+     "text": "And a 45-second grace period, so 10 + 20 fits with room to spare."
+    }
+   ]
+  },
+  {
+   "chapter": "Takeaway",
+   "dur": 10,
+   "heading": "Takeaway",
+   "kicker": "Shutdown is a race. Let traffic leave first.",
+   "parts": [
+    {
+     "type": "flowchips",
+     "y": 380,
+     "items": [
+      {
+       "text": "Wait",
+       "fill": "amber",
+       "at": 0.5
+      },
+      {
+       "text": "Drain",
+       "fill": "accent",
+       "at": 1.3
+      },
+      {
+       "text": "Exit",
+       "fill": "ink",
+       "at": 2.1
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "at": 2.6,
+     "y": 520,
+     "size": 32,
+     "color": "muted",
+     "align": "center",
+     "text": "preStop sleep, then a graceful drain, then exit before the grace period ends."
+    },
+    {
+     "type": "checklist",
+     "y": 690,
+     "at": 4.8,
+     "title": "Mid-level check",
+     "items": [
+      {
+       "text": "Explain why SIGTERM races endpoint removal",
+       "at": 5.2
+      },
+      {
+       "text": "Size preStop, drain timeout and grace period",
+       "at": 6.2
+      },
+      {
+       "text": "Know your Boot version's shutdown default",
+       "at": 7.2
+      },
+      {
+       "text": "Prove it with a load test during a rollout",
+       "at": 8.2
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.8,
+     "text": "Takeaway: let traffic leave, drain what's in flight, then exit."
+    },
+    {
+     "a": 4.8,
+     "b": 10,
+     "text": "Mid-level check: can you draw this timeline and justify each number?"
+    }
+   ]
+  },
+  {
+   "chapter": "Try it",
+   "dur": 10,
+   "heading": "Try it today",
+   "kicker": "About 20 minutes on your laptop",
+   "parts": [
+    {
+     "type": "steps",
+     "y": 350,
+     "at": 0.4,
+     "title": "Count the errors, then fix them",
+     "steps": [
+      "Run a Spring Boot app with a 3-second endpoint, 2 replicas, on a kind cluster.",
+      "Load it from a pod inside the cluster with hey or k6. Port-forward skips the Service.",
+      "Run kubectl rollout restart and count the non-2xx responses.",
+      "Add the preStop sleep and graceful shutdown, then repeat. Aim for zero."
+     ]
+    },
+    {
+     "type": "text",
+     "at": 5.5,
+     "y": 1420,
+     "size": 28,
+     "color": "muted",
+     "align": "center",
+     "text": "Daily engineering insight · Fri 11 Dec 2026"
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.0,
+     "text": "Try it: load-test a local cluster while you restart the deployment."
+    },
+    {
+     "a": 5.0,
+     "b": 10,
+     "text": "Count the errors, add the fix, run again. Aim for zero."
+    }
+   ]
+  }
+ ]
+}
