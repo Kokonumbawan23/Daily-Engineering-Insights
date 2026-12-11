@@ -5,7 +5,7 @@ The routine is a scheduled Claude Code task that runs every morning (08:45 Asia/
 1. Picks the day's theme by weekday and a topic it hasn't covered in the last 14 posts
    (it reads `GET $SITE_URL/admin/upload/posts/index.json`).
 2. Writes the 8-part insight, then a video script in the format of `renderer/SCRIPT-FORMAT.md`.
-3. Downloads the renderer kit from the site (`GET $SITE_URL/admin/upload/kit/insight-kit.zip`),
+3. Downloads the renderer kit from this repository (`dist/insight-kit.zip` on `main`),
    runs `make_video.py` (layout check, voice-over, then render), and checks the contact sheet and poster.
 4. Publishes the post, a web copy of the video and a poster JPG with `publish.py`.
 5. Sends the MP4, the poster and a short summary to chat. If the renderer is missing or the
@@ -17,17 +17,20 @@ The full prompt is `docs/routine-prompt.md`.
 
 In the routine's cloud environment:
 
-- Allow the site's host (and package managers, so it can install Pillow, ffmpeg and edge-tts).
+- Allow the site's host, `raw.githubusercontent.com` (for the kit), and package managers (so it
+  can install Pillow, ffmpeg and edge-tts).
 - For the voice-over, also allow `speech.platform.bing.com` (edge-tts). Without it the videos
   still render, just silent.
 - Set `SITE_URL` and `PUBLISH_TOKEN` as environment variables, or add a network secret for the
   site host with header `Authorization: Bearer <token>` and leave `PUBLISH_TOKEN` unset.
   The token never goes in the prompt.
 
-On the site:
+In this repository:
 
-- Build the kit with `site/tools/build_kit.sh` and upload `insight-kit.zip` on `/upload`
-  (picked on its own). Re-upload it whenever `renderer/` changes.
+- The kit lives at `dist/insight-kit.zip`. Whenever `renderer/`, `site/tools/publish.py` or the
+  post schema changes, run `site/tools/build_kit.sh` and commit the new zip; the next run uses it.
+- The old way still works: upload the zip on the site's `/upload` page and point the prompt's
+  download at `$SITE_URL/admin/upload/kit/insight-kit.zip` (with the publish token).
 
 ## Getting the renderer straight from GitHub instead
 

@@ -4,7 +4,8 @@ comment into the routine. The routine's cloud environment needs:
   - SITE_URL       the site's address, e.g. https://<your-service>.up.railway.app
   - PUBLISH_TOKEN  the same value as the site's PUBLISH_TOKEN (or a network secret that adds
                    "Authorization: Bearer <token>" for the site host instead)
-  - the site host allowed in the environment's network settings, plus pip/apt for Pillow and ffmpeg
+  - allowed in the environment's network settings: the site host, raw.githubusercontent.com
+    (renderer kit), speech.platform.bing.com (voice-over), plus pip/apt for Pillow, ffmpeg, edge-tts
 See docs/routine-setup.md.
 -->
 
@@ -36,12 +37,12 @@ STEP 1 — Write the content (the same 8 parts as before):
 8. Try it today: one small hands-on exercise (15–30 min).
 
 STEP 2 — Make the video.
-Get the renderer kit from my site:
+Get the renderer kit from my GitHub repository:
   mkdir -p work && cd work
-  curl -fsS -o kit.zip ${PUBLISH_TOKEN:+-H "Authorization: Bearer $PUBLISH_TOKEN"} $SITE_URL/admin/upload/kit/insight-kit.zip
+  curl -fsSL -o kit.zip https://raw.githubusercontent.com/Kokonumbawan23/Daily-Engineering-Insights/main/dist/insight-kit.zip
   python3 -m zipfile -e kit.zip .
 The renderer is ./insight-kit/renderer (make_video.py, SCRIPT-FORMAT.md, examples/). Check: python3 -c "import PIL" && which ffmpeg; if only Pillow or ffmpeg is missing, install them (python3 -m pip install pillow; apt-get install -y ffmpeg) and carry on. Also run python3 -m pip install edge-tts (for the voice-over). Install nothing else.
-If the kit download fails (403 from the proxy = host not allowed; 401 = secret missing; 404 = kit not uploaded), go to STEP 2B and say which in one line.
+If the kit download fails (403 from the proxy = raw.githubusercontent.com not allowed; 404 = kit missing from the repository), go to STEP 2B and say which in one line.
 
 a) Read ./insight-kit/renderer/SCRIPT-FORMAT.md and the example script in its examples/ folder. The example is a complete, checked 8-scene video; copy its structure and timing style and replace the content with today's.
 b) Write today's script to ./script.json . Use the suggested 8-scene shape from SCRIPT-FORMAT.md, mapped to STEP 1:

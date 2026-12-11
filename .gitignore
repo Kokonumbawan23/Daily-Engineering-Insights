@@ -21,6 +21,8 @@ site/media/
 insight-kit/
 insight-kit.zip
 *.zip
+# ...except the committed kit the daily routine downloads
+!dist/insight-kit.zip
 
 # Secrets
 .env

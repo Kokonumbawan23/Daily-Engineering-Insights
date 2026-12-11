@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Build insight-kit.zip: the renderer plus what the daily routine needs to publish.
-# Upload the zip once on the site's /upload page (on its own); re-upload when the renderer changes.
+# Build dist/insight-kit.zip: the renderer plus what the daily routine needs to publish.
+# The routine downloads it from this repository, so rebuild and commit it whenever renderer/,
+# publish.py or the post schema changes. (Uploading it on the site's /upload page still works too.)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="${1:-$ROOT/insight-kit.zip}"
+OUT="${1:-$ROOT/dist/insight-kit.zip}"
+mkdir -p "$(dirname "$OUT")"
 TMP="$(mktemp -d)"
 trap 'rm -rf -- "$TMP"' EXIT
 mkdir -p "$TMP/insight-kit"

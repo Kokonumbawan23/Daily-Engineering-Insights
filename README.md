@@ -73,8 +73,8 @@ The post format is in `site/posts/SCHEMA.md`, with a full example post next to i
 
 A scheduled Claude Code task writes the day's insight, renders the video with this renderer,
 publishes it to the site and sends the video and a short summary to chat. It downloads the
-renderer as a kit from the site (build it with `site/tools/build_kit.sh` and upload the zip on
-`/upload`), or can fetch it straight from this repository.
+renderer as a kit from this repository, `dist/insight-kit.zip`: after changing `renderer/`,
+run `site/tools/build_kit.sh` and commit the new zip.
 See `docs/routine-setup.md` and the prompt in `docs/routine-prompt.md`.
 
 ## Secrets
