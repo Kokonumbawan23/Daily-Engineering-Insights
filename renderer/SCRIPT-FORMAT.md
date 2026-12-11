@@ -16,6 +16,7 @@ Canvas: 1080 x 1920 (portrait), 30 fps. Coordinates are pixels from the top-left
   "crf": 20,                             // optional, x264 quality (lower = bigger file)
   "poster_at": 5.75,                     // optional, seconds into the video for the poster PNG
                                          // (default: end of scene 1, i.e. the title card)
+  "voice": "en-US-AndrewNeural",         // optional: read the captions aloud (see Narration)
   "scenes": [ ... ]
 }
 ```
@@ -45,6 +46,34 @@ Layout zones (keep to these or the frame check will complain):
 
 Captions carry the narration. Aim for 12 to 18 words each, 4 to 6 seconds on screen, no gaps.
 Plan a scene's length from its captions: about 2.5 words per second.
+
+## Narration (optional voice-over)
+
+With a top-level `"voice"`, `make_video.py` reads every caption aloud with a free AI voice and
+uses that as the video's soundtrack. Without it the video is silent, as before.
+
+```json
+"voice": "en-US-AndrewNeural",   // edge-tts voice; Indonesian: "id-ID-ArdiNeural" (m), "id-ID-GadisNeural" (f)
+"voice_rate": "+0%",             // optional base speed, e.g. "+5%"
+"voice_engine": "edge",          // optional: "edge" (default) or "espeak" (offline, robotic)
+"voice_fallback": "none"         // optional: "espeak" = use espeak when edge can't be reached
+```
+
+Per caption, `"say"` replaces what is spoken while the screen still shows `"text"`, for words
+the voice gets wrong: `{"a": 0, "b": 4, "text": "SIGTERM arrives", "say": "sig term arrives"}`.
+
+Timing: each caption's speech starts at its `a`. Speech that runs past the next caption is sped
+up (at most 1.3x); after that it may trail its caption by up to 0.8 s and catch up at the next
+pause, but never runs into the next scene. If it still doesn't fit, `make_video.py` stops before
+rendering and `narration-report.txt` names the caption and how many seconds are missing.
+With a voice, plan about **2.3 words per second** of caption time (a bit slower than silent
+captions), and leave a short pause at the end of each scene.
+
+The default engine is edge-tts: free, natural neural voices, no API key (`pip install edge-tts`),
+but it calls `speech.platform.bing.com`, so that host must be reachable, and it is an
+unofficial use of Microsoft's service. If it can't be reached, the video renders silent with a
+warning. `--silent` skips narration; `--voice`/`--engine` override the script.
+Try a voice on its own: `python3 narrate.py script.json OUTDIR` (writes `narration.wav`).
 
 ## Parts
 

@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """One command for the daily insight video.
 
-  python3 make_video.py script.json OUTDIR [--force] [--check-only]
+  python3 make_video.py script.json OUTDIR [--force] [--check-only] [--voice NAME] [--engine edge|espeak] [--silent]
 
 1. checks the setup (Pillow, ffmpeg, bundled fonts and icon masks)
 2. layout check: renders ~45 sample frames, reports overlapping text/objects
    (OUTDIR/check/layout-report.txt) and saves OUTDIR/check/contact-sheet.png
    to look at; stops here if it finds overlaps, unless --force
-3. renders OUTDIR/insight-<date>.mp4 and OUTDIR/insight-<date>-poster.png,
-   and copies the script to OUTDIR/script.json
+3. narration (only when the script has "voice" or you pass --voice): reads every
+   caption aloud and checks that the speech fits the captions' timing
+   (OUTDIR/narration-report.txt); stops if it doesn't, unless --force. If the voice
+   engine can't be reached, it warns and the video stays silent. --silent skips it.
+4. renders OUTDIR/insight-<date>.mp4 (with the narration as its soundtrack) and
+   OUTDIR/insight-<date>-poster.png, and copies the script to OUTDIR/script.json
 """
 import json
 import os
@@ -18,6 +22,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 
 
 def setup_ok():
@@ -34,6 +39,10 @@ def setup_ok():
     if not os.path.isdir(os.path.join(HERE, "assets", "png")):
         bad.append("icon masks missing: assets/png (run tools/make_masks.py with cairosvg)")
     return bad
+
+
+def _arg(flag):
+    return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else None
 
 
 def main():
@@ -56,8 +65,22 @@ def main():
         sys.exit("layout check found overlaps (see check/layout-report.txt); fix the script and run again, or pass --force")
     if "--check-only" in sys.argv:
         return
+    wav = None
+    voice, engine = _arg("--voice"), _arg("--engine")
+    if (voice or content.get("voice")) and "--silent" not in sys.argv:
+        import narrate
+        try:
+            wav, problems = narrate.make(content, out, voice=voice, engine=engine, force="--force" in sys.argv)
+            print("\n".join(problems) if problems else "narration: every caption fits")
+            if wav is None:
+                sys.exit("narration doesn't fit the captions (see narration-report.txt); shorten those captions "
+                         "or lengthen their scenes and run again, or pass --force")
+        except narrate.Unavailable as e:
+            print(f"WARNING: no narration, the video will be silent: {e}")
     mp4 = os.path.join(out, f"insight-{content['date']}.mp4")
     subprocess.run(render + [mp4], check=True)
+    if wav:
+        narrate.mux(mp4, wav)
     poster_t = content.get("poster_at", content["scenes"][0]["dur"] - 0.25)
     poster = os.path.join(out, f"insight-{content['date']}-poster.png")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(poster_t), "-i", mp4, "-frames:v", "1", poster], check=True)

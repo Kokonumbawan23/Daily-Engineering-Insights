@@ -40,19 +40,20 @@ Get the renderer kit from my site:
   mkdir -p work && cd work
   curl -fsS -o kit.zip ${PUBLISH_TOKEN:+-H "Authorization: Bearer $PUBLISH_TOKEN"} $SITE_URL/admin/upload/kit/insight-kit.zip
   python3 -m zipfile -e kit.zip .
-The renderer is ./insight-kit/renderer (make_video.py, SCRIPT-FORMAT.md, examples/). Check: python3 -c "import PIL" && which ffmpeg; if only Pillow or ffmpeg is missing, install them (python3 -m pip install pillow; apt-get install -y ffmpeg) and carry on. Install nothing else.
+The renderer is ./insight-kit/renderer (make_video.py, SCRIPT-FORMAT.md, examples/). Check: python3 -c "import PIL" && which ffmpeg; if only Pillow or ffmpeg is missing, install them (python3 -m pip install pillow; apt-get install -y ffmpeg) and carry on. Also run python3 -m pip install edge-tts (for the voice-over). Install nothing else.
 If the kit download fails (403 from the proxy = host not allowed; 401 = secret missing; 404 = kit not uploaded), go to STEP 2B and say which in one line.
 
 a) Read ./insight-kit/renderer/SCRIPT-FORMAT.md and the example script in its examples/ folder. The example is a complete, checked 8-scene video; copy its structure and timing style and replace the content with today's.
 b) Write today's script to ./script.json . Use the suggested 8-scene shape from SCRIPT-FORMAT.md, mapped to STEP 1:
    1 Intro (title + the main objects) · 2 The problem (why it matters, shown going wrong) · 3 Everyday analogy (stage + compact mapping to the technical terms) · 4 How it works · 5 The fix · 6 Mistake vs. better code (two code panels) · 7 Takeaway (key steps + mid-level checklist; put the interview question as a short text line) · 8 Try it (the exercise as steps, footer with the date).
    - Show real objects, not text boxes: use the stage objects (pod, lb, db, phone, building, k8s, shop, person) with the logos of the actual tools (logos/spring, logos/postgresql, logos/redis, logos/kubernetes, ...), and animate what happens with flows, tokens, states and callouts.
-   - Captions carry the narration: 12–18 words each, 4–6 s on screen, back to back. Scene length ≈ words / 2.5 s. Total 90–130 s.
+   - Captions carry the narration and are read aloud: 12–18 words each, 4–6 s on screen, back to back. Scene length ≈ words / 2.3 s, plus a short pause at the end of each scene. Total 90–130 s.
+   - Voice-over: set "voice": "en-US-AndrewNeural" at the top level. Write captions to be spoken: no symbols the voice would read oddly (use "and", "to", spell out "x2"); if a term is mispronounced, add "say" with a spoken spelling to that caption.
    - eyebrow "<Weekday> · <Theme>", "date" = today (YYYY-MM-DD, Asia/Jakarta).
    - Code panels: lines under ~44 characters, 8–14 lines per panel.
 c) Render with one command:
    python3 ./insight-kit/renderer/make_video.py ./script.json ./out
-   It first runs a layout check. If it reports overlaps (./out/check/layout-report.txt), fix the items it names in the script (move y, label_dx/label_dy, dy, shorten text) and run again. When it passes, it renders ./out/insight-YYYY-MM-DD.mp4 and ./out/insight-YYYY-MM-DD-poster.png (about 1 minute).
+   It first runs a layout check. If it reports overlaps (./out/check/layout-report.txt), fix the items it names in the script (move y, label_dx/label_dy, dy, shorten text) and run again. Then it voices the captions; if it says a caption doesn't fit (./out/narration-report.txt), shorten that caption or lengthen its scene (move later parts' times along with it) and run again. If it warns that the voice service can't be reached, carry on: the video is silent, and say so in one line of the summary. When it passes, it renders ./out/insight-YYYY-MM-DD.mp4 and ./out/insight-YYYY-MM-DD-poster.png (about 1 minute).
 d) Open ./out/check/contact-sheet.png and the poster PNG with Read and check them: no overlapping or clipped text, no line or packet running through a label, objects where they make sense, code readable. Fix and re-render if needed. Don't spend more than 3 render rounds; after that, use --force only if what's left is cosmetic.
 e) Publish to my private draft site (password-protected; this is not a public post):
    1. Write ./post.json in the format of ./insight-kit/SCHEMA.md, using ./insight-kit/example-post.json as the model. slug = <YYYY-MM-DD>-<short-topic-in-kebab-case>. It holds the full STEP 1 content. Same public-safe rule.

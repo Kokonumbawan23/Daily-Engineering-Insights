@@ -28,6 +28,12 @@ python3 make_video.py examples/2026-12-11-graceful-shutdown.json out
 (`out/check/layout-report.txt`, `out/check/contact-sheet.png`). If the check passes it renders
 `out/insight-<date>.mp4` and `out/insight-<date>-poster.png`. Use `--check-only` to stop after
 the check, `--force` to render anyway, and `NPROC` to set the number of workers.
+
+**Voice-over (optional, free):** add `"voice": "en-US-AndrewNeural"` to the script (or
+`id-ID-ArdiNeural` / `id-ID-GadisNeural` for Bahasa Indonesia) and `pip install edge-tts`.
+The captions are read aloud, lined up with their timing, and become the video's soundtrack.
+It needs network access to `speech.platform.bing.com`; without it the video renders silent.
+Details: "Narration" in `renderer/SCRIPT-FORMAT.md`.
 A 2-minute video takes about a minute on 4 CPUs.
 
 The script format (scenes, stage objects, flows, tokens, captions, code panels) is in

@@ -16,8 +16,12 @@ It does three things:
 2. Layout check: renders about 45 sample frames, writes `OUTDIR/check/layout-report.txt` and
    `OUTDIR/check/contact-sheet.png`. If anything overlaps, it stops with exit code 1
    (pass `--force` to render anyway, `--check-only` to stop after the check).
-3. Renders `OUTDIR/insight-<date>.mp4` and `OUTDIR/insight-<date>-poster.png`, and copies the
-   script to `OUTDIR/script.json`.
+3. Narration, only if the script has `"voice"` (or you pass `--voice`): reads each caption aloud
+   with a free AI voice (edge-tts), checks the speech fits the caption timing
+   (`OUTDIR/narration-report.txt`) and stops if it doesn't (unless `--force`). If the voice
+   service can't be reached, it warns and the video stays silent. `--silent` skips it.
+4. Renders `OUTDIR/insight-<date>.mp4` (with the narration as its soundtrack) and
+   `OUTDIR/insight-<date>-poster.png`, and copies the script to `OUTDIR/script.json`.
 
 Time on 4 CPUs: about 5 s for the check and about 1 minute for a 2-minute video.
 Set `NPROC` to change the number of worker processes.
@@ -39,6 +43,8 @@ The script format is in `SCRIPT-FORMAT.md`.
 | ffmpeg (with libx264) | 6.1 installed | `apt-get install -y ffmpeg` |
 | Fonts | bundled in `fonts/` (Inter, DejaVu Sans Mono) | nothing to install |
 | Icons and logos | pre-rendered masks bundled in `assets/png/` | nothing to install |
+| edge-tts (only for narration) | not installed | `python3 -m pip install edge-tts`; needs network access to `speech.platform.bing.com` |
+| espeak-ng (optional offline voice) | not installed | `apt-get install -y espeak-ng` |
 
 `cairosvg` is only needed to add new SVG icons or logos (`tools/make_masks.py`), not to render.
 
@@ -50,6 +56,8 @@ render finished in about 61 s and produced the MP4, poster and script copy.
 - `make_video.py`: the one command above.
 - `render.py`: scenes, parts, captions, encoding (`render.py script.json out.mp4`,
   `--stills 3,10.5` for single frames, `--check` for the layout check alone).
+- `narrate.py`: voice-over from the captions (`narrate.py script.json OUTDIR` to try a voice;
+  see "Narration" in `SCRIPT-FORMAT.md`).
 - `iso.py`: isometric object builders (pod, load balancer, database, phone, building,
   Kubernetes tile, shop, person).
 - `assets/`: Tabler icons and Simple Icons logos (SVG), their masks in `assets/png/`, and
