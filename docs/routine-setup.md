@@ -27,8 +27,10 @@ In the routine's cloud environment:
 
 In this repository:
 
-- The kit lives at `dist/insight-kit.zip`. Whenever `renderer/`, `site/tools/publish.py` or the
-  post schema changes, run `site/tools/build_kit.sh` and commit the new zip; the next run uses it.
+- The kit lives at `dist/insight-kit.zip`. The `Build renderer kit` GitHub Action rebuilds and
+  commits it whenever `renderer/`, `site/tools/publish.py` or the post schema changes on `main`
+  (it also runs a layout check from the built kit). You can run it by hand from the Actions tab,
+  or run `site/tools/build_kit.sh` locally and commit the zip.
 - The old way still works: upload the zip on the site's `/upload` page and point the prompt's
   download at `$SITE_URL/admin/upload/kit/insight-kit.zip` (with the publish token).
 

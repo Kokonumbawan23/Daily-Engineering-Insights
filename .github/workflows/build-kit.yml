@@ -1,0 +1,55 @@
+# Rebuilds dist/insight-kit.zip (the renderer kit the daily routine downloads) whenever
+# something that goes into the kit changes on main, and commits it if it changed.
+name: Build renderer kit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "renderer/**"
+      - "site/tools/publish.py"
+      - "site/tools/build_kit.sh"
+      - "site/posts/SCHEMA.md"
+      - "site/posts/2026-12-11-graceful-shutdown-kubernetes.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-kit
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build kit
+        run: bash site/tools/build_kit.sh
+
+      - name: Smoke test the kit
+        run: |
+          python3 -m pip install --quiet pillow
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          tmp="$(mktemp -d)"
+          python3 -m zipfile -e dist/insight-kit.zip "$tmp"
+          python3 "$tmp/insight-kit/renderer/make_video.py" \
+            "$tmp/insight-kit/renderer/examples/2026-12-11-graceful-shutdown.json" "$tmp/out" --check-only
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- dist/insight-kit.zip; then
+            echo "kit unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/insight-kit.zip
+          git commit -m "Rebuild renderer kit (${GITHUB_SHA::7})"
+          git push

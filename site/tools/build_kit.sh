@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build dist/insight-kit.zip: the renderer plus what the daily routine needs to publish.
-# The routine downloads it from this repository, so rebuild and commit it whenever renderer/,
-# publish.py or the post schema changes. (Uploading it on the site's /upload page still works too.)
+# The routine downloads it from this repository. The "Build renderer kit" GitHub Action runs this
+# and commits the zip on every relevant push to main. (Uploading it on /upload still works too.)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${1:-$ROOT/dist/insight-kit.zip}"
@@ -15,5 +15,18 @@ cp "$ROOT/site/tools/publish.py" "$TMP/insight-kit/publish.py"
 cp "$ROOT/site/posts/SCHEMA.md" "$TMP/insight-kit/SCHEMA.md"
 cp "$ROOT/site/posts/2026-12-11-graceful-shutdown-kubernetes.json" "$TMP/insight-kit/example-post.json"
 rm -f "$OUT"
-(cd "$TMP" && python3 -m zipfile -c "$OUT" insight-kit)
+# deterministic zip (fixed timestamps, sorted entries) so an unchanged kit gives an identical file
+(cd "$TMP" && python3 - "$OUT" <<'PY'
+import os, sys, zipfile
+out = sys.argv[1]
+paths = sorted(os.path.join(d, f) for d, _, fs in os.walk("insight-kit") for f in fs)
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for p in paths:
+        info = zipfile.ZipInfo(p, date_time=(2026, 1, 1, 0, 0, 0))
+        info.external_attr = (0o755 if os.access(p, os.X_OK) else 0o644) << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
+        with open(p, "rb") as fh:
+            z.writestr(info, fh.read(), compresslevel=9)
+PY
+)
 echo "wrote $OUT ($(du -h "$OUT" | cut -f1))"

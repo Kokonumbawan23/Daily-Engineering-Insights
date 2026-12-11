@@ -73,8 +73,9 @@ The post format is in `site/posts/SCHEMA.md`, with a full example post next to i
 
 A scheduled Claude Code task writes the day's insight, renders the video with this renderer,
 publishes it to the site and sends the video and a short summary to chat. It downloads the
-renderer as a kit from this repository, `dist/insight-kit.zip`: after changing `renderer/`,
-run `site/tools/build_kit.sh` and commit the new zip.
+renderer as a kit from this repository, `dist/insight-kit.zip`. A GitHub Action
+(`.github/workflows/build-kit.yml`) rebuilds and commits that zip whenever `renderer/` or the
+other kit files change on `main`; `site/tools/build_kit.sh` does the same by hand.
 See `docs/routine-setup.md` and the prompt in `docs/routine-prompt.md`.
 
 ## Secrets
