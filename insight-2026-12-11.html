@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>SLO burn-rate alerts</title>
+<style>
+:root{--paper:#f6f3ec;--ink:#16181d;--muted:#555a64;--acc:#0f6e5c;--soft:#dcefe9;--red:#b3261e;--amb:#b26a00;--line:#e2ddd1}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#ddd8cc;font-family:Inter,"Inter Display",sans-serif;color:var(--ink)}
+.poster{width:1240px;background:var(--paper);padding:64px 72px 52px}
+.eyebrow{font-size:18px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+h1{font-family:"Inter Display",Inter;font-weight:800;font-size:60px;line-height:1.06;letter-spacing:-.02em;margin:14px 0 18px}
+h1 em{font-style:normal;color:var(--acc);background:linear-gradient(transparent 62%,var(--soft) 62%)}
+.lede{font-size:23px;line-height:1.45;color:var(--muted);max-width:1060px}
+.lede b{color:var(--ink)}
+h2{font-family:"Inter Display",Inter;font-size:15px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:42px 0 16px;display:flex;align-items:center;gap:14px}
+h2:after{content:"";flex:1;height:1px;background:var(--line)}
+.flow{display:flex;align-items:stretch;gap:0}
+.box{flex:1;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+.box .k{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.box .v{font-size:20px;font-weight:700;margin:6px 0 4px}
+.box .d{font-size:16px;color:var(--muted);line-height:1.35}
+.box.hl{background:var(--soft);border-color:var(--acc)}
+.arr{width:34px;display:flex;align-items:center;justify-content:center;color:var(--acc);font-size:26px;font-weight:800}
+.formula{margin-top:14px;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:17px;background:#fff;border:1.5px dashed var(--acc);border-radius:12px;padding:12px 18px;color:var(--ink)}
+.formula b{color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.card{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:24px 26px}
+.card h3{font-size:22px;font-weight:800;margin-bottom:10px}
+.card p{font-size:18px;line-height:1.5;color:var(--ink)}
+.map{margin-top:14px;display:grid;grid-template-columns:auto 22px 1fr;row-gap:8px;font-size:17px;align-items:center}
+.map .a{font-weight:600}
+.map .to{color:var(--acc);font-weight:800;text-align:center}
+.map .t{color:var(--acc);font-weight:700;font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:15.5px}
+ul.uses{list-style:none}
+ul.uses li{font-size:18px;line-height:1.45;padding:9px 0 9px 30px;position:relative;border-bottom:1px solid #efebe2}
+ul.uses li:before{content:"→";position:absolute;left:0;color:var(--acc);font-weight:800}
+.skip{margin-top:14px;background:#fbf1df;border-left:5px solid var(--amb);border-radius:8px;padding:11px 14px;font-size:17px;line-height:1.45;color:#5a3a00}
+.skip b{color:var(--amb)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.trap{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:20px 22px;position:relative}
+.trap .n{width:38px;height:38px;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:19px;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.trap h4{font-size:19.5px;font-weight:800;line-height:1.3;margin-bottom:6px}
+.trap p{font-size:16.5px;line-height:1.45;color:var(--muted)}
+.trap .fix{margin-top:10px;font-size:16.5px;font-weight:600;color:var(--acc);line-height:1.4}
+.code{background:#1b1e24;border-radius:16px;overflow:hidden}
+.code .hd{padding:13px 20px;font-weight:800;font-size:17px;display:flex;gap:10px;align-items:center}
+.code.bad .hd{background:#3a1715;color:#ffb4ab}
+.code.good .hd{background:#0d3a31;color:#8fe0c8}
+pre{font-family:"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:16px;line-height:1.55;color:#e6e6e6;padding:16px 20px 18px;white-space:pre}
+.kw{color:#ff9d6f}.st{color:#a8d98a}.cm{color:#8b93a1;font-style:italic}.nu{color:#f5c26b}.er{color:#ff8a80;font-weight:700}.ok{color:#7fe3c6;font-weight:700}
+table.dg{width:100%;border-collapse:collapse;font-size:16.5px;margin:6px 0 4px}
+table.dg th{text-align:left;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:6px 6px;border-bottom:1.5px solid var(--line)}
+table.dg td{padding:8px 6px;border-bottom:1px solid #efebe2}
+table.dg td.b{font-weight:800;color:var(--acc)}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:14px;font-weight:700}
+.pg{background:#fbe3e1;color:var(--red)}.tk{background:#fbf1df;color:var(--amb)}
+.iq{margin-top:16px;background:var(--soft);border-radius:12px;padding:14px 16px}
+.iq .q{font-weight:800;font-size:17.5px;margin-bottom:6px}
+.iq .a{font-size:16.5px;line-height:1.5}
+ul.chk{list-style:none}
+ul.chk li{display:flex;gap:12px;font-size:18px;line-height:1.45;padding:10px 0;border-bottom:1px solid #efebe2}
+ul.chk li:last-child{border-bottom:0}
+ul.chk .bx{flex:none;width:26px;height:26px;border-radius:6px;background:var(--acc);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:16px;margin-top:1px}
+.foot{margin-top:34px;display:flex;justify-content:space-between;align-items:center;gap:24px;background:var(--ink);color:#fff;border-radius:16px;padding:20px 26px}
+.foot .try{font-size:18px;line-height:1.45}
+.foot .try b{color:#8fe0c8}
+.foot .dt{font-size:15px;color:#b9bcc4;white-space:nowrap;font-weight:600}
+</style></head>
+<body>
+<div class="poster">
+  <div class="eyebrow">Friday · Cloud, DevOps &amp; Observability</div>
+  <h1>Alert on <em>SLO burn rate</em>,<br>not on raw error rate</h1>
+  <p class="lede">A partner payment API with a 99.9% SLO can fail for only <b>~43 minutes a month</b>. A plain "errors &gt; 1%" monitor pages you at 3 a.m. for a 2-minute blip, yet <b>stays silent</b> while a steady 0.5% leak uses up the whole month's budget in 6 days.</p>
+
+  <h2>How it works</h2>
+  <div class="flow">
+    <div class="box"><div class="k">SLI</div><div class="v">good / valid</div><div class="d">2xx+4xx within 1s ÷ all partner calls</div></div>
+    <div class="arr">→</div>
+    <div class="box"><div class="k">Error budget</div><div class="v">0.1% / 30d</div><div class="d">99.9% target ≈ 43 min of "bad"</div></div>
+    <div class="arr">→</div>
+    <div class="box hl"><div class="k">Burn rate</div><div class="v">error rate ÷ 0.1%</div><div class="d">1× = budget lasts exactly 30 days</div></div>
+    <div class="arr">→</div>
+    <div class="box"><div class="k">Two windows</div><div class="v">1h AND 5m</div><div class="d">long = real problem; short = still happening</div></div>
+    <div class="arr">→</div>
+    <div class="box"><div class="k">Action</div><div class="v">Page / ticket</div><div class="d">fast burn pages, slow burn files a ticket</div></div>
+  </div>
+  <div class="formula">burn 14.4× for 1h → <b>14.4 × 1h ÷ 720h = 2%</b> of the monthly budget gone · at that pace it is empty in ~50h</div>
+
+  <h2>Daily use case</h2>
+  <div class="two">
+    <div class="card">
+      <h3>🪙 In everyday life</h3>
+      <p>Your kid gets Rp30.000 pocket money for the month, about Rp1.000 a day. You don't panic over one Rp2.000 snack. You do worry if <b>Rp14.000 is gone in one afternoon</b> and they are <b>still at the shop</b>.</p>
+      <div class="map">
+        <span class="a">Monthly pocket money</span><span class="to">→</span><span class="t">error budget</span>
+        <span class="a">Rp1.000/day pace</span><span class="to">→</span><span class="t">burn rate 1×</span>
+        <span class="a">Spending this afternoon</span><span class="to">→</span><span class="t">long window (1h)</span>
+        <span class="a">"Still at the shop?"</span><span class="to">→</span><span class="t">short window (5m)</span>
+        <span class="a">Parent steps in</span><span class="to">→</span><span class="t">page on-call</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>📍 Where you'll see it</h3>
+      <ul class="uses">
+        <li><b>Partner payment API:</b> 99.9% success SLO on <code>/v1/payments</code>, with a fast-burn page to on-call</li>
+        <li><b>Keycloak token endpoint:</b> latency SLO (p99 &lt; 300ms). A slow burn files a ticket before partners hit timeouts</li>
+        <li><b>Merchant webhook delivery:</b> % of QRIS/top-up callbacks delivered in 30s. A burn alert catches a stuck retry queue</li>
+      </ul>
+      <div class="skip"><b>Skip it when…</b> the endpoint gets only a few calls per hour. Then 1 failure in 20 = 50× burn. Use synthetic checks or count-based alerts.</div>
+    </div>
+  </div>
+
+  <h2>Key points &amp; traps</h2>
+  <div class="three">
+    <div class="trap"><div class="n">1</div><h4>Using only one window</h4><p>A 1h window alone keeps alerting long after recovery. A 5m window alone flaps on every blip.</p><div class="fix">✓ Require both: short = long ÷ 12 (Datadog's default)</div></div>
+    <div class="trap"><div class="n">2</div><h4>Counting 4xx as "bad"</h4><p>One partner sending broken payloads eats <i>your</i> budget and pages <i>you</i>.</p><div class="fix">✓ Count 5xx + timeouts as bad; track 4xx per partner separately</div></div>
+    <div class="trap"><div class="n">3</div><h4>Max burn-rate limit</h4><p>Max burn rate = 1 ÷ (1 − target). At 99.9% that's 1000×, but at 90% it's only 10×, so 14.4 can't be set.</p><div class="fix">✓ Pick thresholds that fit the target; Datadog blocks invalid ones</div></div>
+  </div>
+
+  <h2>Mistake vs. better</h2>
+  <div class="two">
+    <div class="code bad"><div class="hd">✗ Static error-rate threshold</div>
+<pre><span class="kw">resource</span> <span class="st">"datadog_monitor"</span> <span class="st">"pay_errors"</span> {
+  type  = <span class="st">"query alert"</span>
+  query = <span class="st">"sum(last_5m):errors{svc:partner-pay}</span>
+<span class="st">           / hits{svc:partner-pay} &gt; 0.01"</span>
+}
+<span class="cm"># </span><span class="er">✗ pages on a 5-min deploy blip at 3 a.m.</span>
+<span class="cm"># </span><span class="er">✗ 0.5% steady leak = 5× burn → budget</span>
+<span class="cm">#   gone in 6 days, alert never fires</span>
+<span class="cm"># </span><span class="er">✗ "1%" has no link to what we promised</span></pre></div>
+    <div class="code good"><div class="hd">✓ Multi-window burn-rate alerts</div>
+<pre><span class="kw">resource</span> <span class="st">"datadog_monitor"</span> <span class="st">"pay_fast_burn"</span> {
+  type  = <span class="st">"slo alert"</span>
+  query = <span class="st">"burn_rate(\"${slo_id}\").over(\"30d\")</span>
+<span class="st">    .long_window(\"1h\").short_window(\"5m\")</span>
+<span class="st">    &gt; </span><span class="nu">14.4</span><span class="st">"</span>     <span class="cm"># 2% budget in 1h</span>
+  message = <span class="st">"@pagerduty-partner-oncall"</span>
+}
+<span class="cm"># </span><span class="ok">✓ slow: 6h/30m &gt; 6 → page (5%)</span>
+<span class="cm"># </span><span class="ok">✓ drift: 24h/2h &gt; 3 → ticket (10%)</span>
+<span class="cm"># note: Datadog long window is 1h–48h</span></pre></div>
+  </div>
+
+  <h2>Decide &amp; prove it</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Starter tiers (99.9%, 30-day SLO)</h3>
+      <table class="dg">
+        <tr><th>Long / short</th><th>Burn</th><th>Budget used</th><th>Action</th></tr>
+        <tr><td>1h / 5m</td><td class="b">14.4×</td><td>2%</td><td><span class="tag pg">Page</span></td></tr>
+        <tr><td>6h / 30m</td><td class="b">6×</td><td>5%</td><td><span class="tag pg">Page</span></td></tr>
+        <tr><td>24h / 2h</td><td class="b">3×</td><td>10%</td><td><span class="tag tk">Ticket</span></td></tr>
+      </table>
+      <div class="iq"><div class="q">Q: Why alert on burn rate instead of "error rate &gt; 1%"?</div>
+      <div class="a">Burn rate ties the alert to the user promise. It pages only when the budget is really at risk, and it catches slow leaks that a fixed threshold misses. Two windows add precision: the long one proves the problem is real, and the short one makes the alert clear soon after recovery.</div></div>
+    </div>
+    <div class="card">
+      <h3>Mid-level checklist</h3>
+      <ul class="chk">
+        <li><span class="bx">✓</span><span>Turn an SLO target into an error budget in minutes (99.9% / 30d ≈ 43 min)</span></li>
+        <li><span class="bx">✓</span><span>Explain burn rate, and why 14.4× for 1h means 2% of the budget is gone</span></li>
+        <li><span class="bx">✓</span><span>Define a good SLI as good ÷ valid events from Datadog APM metrics, and decide what counts as "bad"</span></li>
+        <li><span class="bx">✓</span><span>Ship fast-burn and slow-burn monitors as Terraform, sending pages vs. tickets to the right place</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="try"><b>Try it (20 min):</b> pick one partner endpoint. Pull 30 days of hits and errors from Datadog, then compute its SLI, its budget in minutes and today's burn rate. Draft a 1h/5m &gt; 14.4 burn-rate monitor, but don't turn it on yet.</div>
+    <div class="dt">Fri · 11 Dec 2026</div>
+  </div>
+</div>
+</body></html>
