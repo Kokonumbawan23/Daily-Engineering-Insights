@@ -13,6 +13,9 @@ posts/<slug>.json:
   - checklist: heading, items[]
   - interview: heading, question, answer
 - exercise: {title, minutes, steps[]}
+- tags: optional list of topic names, e.g. ["Idempotency", "Kafka"]. The site lists them first, then adds topics it finds in the post's own words. Leave it out and nothing changes.
+
+The site groups posts by weekday theme, builds topic pages (/tags, /tag/<topic>), an archive (/archive) and search (/search?q=) from these files, so publishing needs nothing extra.
 
 Keep posts general: no employer or client system names.
 Publish: SITE_URL=... PUBLISH_TOKEN=... python3 tools/publish.py posts/<slug>.json media/<slug>.mp4 media/<slug>.jpg
