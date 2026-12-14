@@ -42,7 +42,27 @@ const s3 = CONTENT_DIR
 
 // Seed content: shown until the bucket has its own posts/index.json (first post's text).
 const SEED_JSON: Record<string, any> = {"posts/index.json":[{"slug":"2026-12-11-graceful-shutdown-kubernetes","date":"2026-12-11","weekday":"Friday","theme":"Cloud, DevOps & observability","title":"Graceful shutdown on Kubernetes: deploys that don't drop payments","lede":"Every rolling deploy kills old pods. If a pod dies while a payment request is halfway through, the wallet may already be debited while the downstream call never finishes, and the client's retry can turn that into a stuck or double charge."}],"posts/2026-12-11-graceful-shutdown-kubernetes.json":{"slug":"2026-12-11-graceful-shutdown-kubernetes","date":"2026-12-11","weekday":"Friday","theme":"Cloud, DevOps & observability","title":"Graceful shutdown on Kubernetes: deploys that don't drop payments","highlight":"Graceful shutdown","lede":"Every rolling deploy kills old pods. If a pod dies while a payment request is halfway through, the wallet may already be debited while the downstream call never finishes, and the client's retry can turn that into a stuck or double charge.","video":"media/2026-12-11-graceful-shutdown-kubernetes.mp4","poster":"media/2026-12-11-graceful-shutdown-kubernetes.jpg","minutes":5,"sections":[{"kind":"text","heading":"How it works","paragraphs":["When Kubernetes deletes a pod, two things start at the same moment and nothing makes them wait for each other.","On one path, the pod is removed from the Service's endpoints, and kube-proxy, ingress controllers and cloud load balancers learn about it a few seconds later. On the other path, the kubelet sends SIGTERM to the container right away.","If the app stops at once on SIGTERM, requests that load balancers still route to the pod during those few seconds hit a closed door, and requests already in flight are cut halfway. That window is the gap."],"flow":[{"label":"Pod deleted","tone":"ink"},{"label":"Endpoints removed, load balancers catch up seconds later","tone":"amber"},{"label":"SIGTERM sent right away","tone":"red"}]},{"kind":"text","heading":"The fix: wait, drain, exit","paragraphs":["A preStop hook runs before SIGTERM is sent. A short sleep there (about 10 seconds) holds SIGTERM back until traffic has moved away from the pod.","Then the app shuts down gracefully: Spring Boot stops accepting new requests and lets in-flight ones finish, up to spring.lifecycle.timeout-per-shutdown-phase.","All of it has to fit inside terminationGracePeriodSeconds, which is counted from the delete and includes the preStop time. When it runs out, Kubernetes sends SIGKILL. So pick numbers that add up: preStop + drain + spare ≤ grace period."],"equation":["preStop 10s","+","drain 20s","+","spare","≤","grace 45s"]},{"kind":"analogy","heading":"In everyday life","story":"A shop closing for the night. First you flip the sign to CLOSED so nobody new walks in, but people already crossing the street still arrive, so you wait a moment. Then you serve everyone at the counter. At closing time the door gets locked, ready or not.","mapping":[["Flip the sign to CLOSED","Pod removed from the Service's endpoints"],["Wait for people crossing the street","preStop sleep while load balancers catch up"],["Serve everyone at the counter","Graceful drain of in-flight requests"],["Lock the door at closing time","Grace period ends, then SIGKILL"]]},{"kind":"uses","heading":"Where you'll see it","items":["Rolling deploys of a payment or top-up API, where a cut request can leave a debit without its matching credit.","Node drains during cluster upgrades or autoscaler scale-down, which evict pods exactly like a deploy does.","Preemptible or spot nodes being reclaimed, where the shutdown budget is short and fixed."],"skip":"A queue consumer that gets no Service traffic doesn't need the preStop sleep. It needs to stop pulling new messages and finish or release the ones it holds."},{"kind":"code","heading":"Mistake vs. better","mistake":{"title":"Mistake","lines":["# deployment.yaml (pod template)","spec:                      # grace: default 30s","  containers:","    - name: payments-api","      # no preStop hook","# application.yml (Boot 2.x)","server:","  shutdown: immediate       # Boot < 3.4"]},"better":{"title":"Better","lines":["# deployment.yaml (pod template)","spec:","  terminationGracePeriodSeconds: 45","  containers:","    - name: payments-api","      lifecycle:","        preStop:","          sleep: {seconds: 10}   # K8s 1.30+","# application.yml","server:","  shutdown: graceful        # default in Boot 3.4+","spring:","  lifecycle:","    timeout-per-shutdown-phase: 20s"]},"note":"On older clusters, use an exec preStop hook that runs sleep 10 (the image needs a shell). Graceful shutdown narrows the window but doesn't replace idempotency keys: retries still need to be safe."},{"kind":"checklist","heading":"Mid-level check","items":["Explain why SIGTERM races endpoint removal","Size the preStop sleep, drain timeout and grace period so they add up","Know your Spring Boot version's shutdown default","Prove it with a load test during a rollout"]},{"kind":"interview","heading":"Interview question","question":"Why can a pod still receive requests after it gets SIGTERM, and how do you make rollouts lossless?","answer":"Endpoint removal and SIGTERM happen in parallel, and load balancers update their routing a few seconds after the pod is marked for deletion. I add a short preStop sleep so traffic moves away first, enable graceful shutdown so in-flight requests finish, and set terminationGracePeriodSeconds above preStop plus drain time. I verify it by load-testing during a rollout, and I keep idempotency keys on payment endpoints so retries stay safe."}],"exercise":{"title":"Count the errors, then fix them","minutes":20,"steps":["Run a small Spring Boot app with a 3-second endpoint, 2 replicas, on a local kind cluster.","Load it from a pod inside the cluster with hey or k6. Port-forward skips the Service, so it hides the problem.","Run kubectl rollout restart and count the non-2xx responses.","Add the preStop sleep and graceful shutdown, then repeat. Aim for zero."]}}};
+const SECTION_KINDS = new Set(["text", "analogy", "uses", "code", "checklist", "interview"]);
 const SEED_MEDIA: Record<string, string> = {}; // small base64 JPEGs keyed by media path, optional
+
+// Inter and Inter Display (SIL Open Font License 1.1), the faces the videos use, as Latin WOFF2
+// files in site/fonts/ of the repository, pinned to a commit. Fetched once, then served from memory.
+const FONT_BASE = env.FONT_BASE ?? "https://raw.githubusercontent.com/kokonumbawan23/daily-engineering-insights/634fa084ac574051537a1ff07199d6fa85704397/site/fonts/";
+const FONT_FILES: Record<string, string> = { "inter-400": "Inter-Regular.woff2", "inter-600": "Inter-SemiBold.woff2", "display-800": "InterDisplay-ExtraBold.woff2" };
+const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
+function font(key: string): Promise<ArrayBuffer | null> {
+  if (!fontCache.has(key)) {
+    const p = fetch(FONT_BASE + FONT_FILES[key], { signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null)
+      .then((b) => {
+        if (!b) fontCache.delete(key); // try again on a later request; the page falls back to system fonts
+        return b;
+      });
+    fontCache.set(key, p);
+  }
+  return fontCache.get(key)!;
+}
 
 type Entry = { slug: string; date: string; weekday: string; theme: string; title: string; lede: string };
 
@@ -84,107 +104,182 @@ function fmtDate(d: string) {
 }
 
 const CSS = `
-:root{--paper:#f6f3ec;--ink:#16181d;--muted:#555a64;--accent:#0f6e5c;--soft:#dcefe9;--red:#b3261e;--redsoft:#f9e2df;--amber:#b26a00;--ambersoft:#fbedd5;--line:#ded9ce;--code:#1b1e24;--card:#fff}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@font-face{font-family:Inter;font-weight:400;font-style:normal;font-display:swap;src:url(/fonts/inter-400.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600 700;font-style:normal;font-display:swap;src:url(/fonts/inter-600.woff2) format("woff2")}
+@font-face{font-family:"Inter Display";font-weight:800;font-style:normal;font-display:swap;src:url(/fonts/display-800.woff2) format("woff2")}
+:root{--paper:#f6f3ec;--ink:#16181d;--muted:#555a64;--accent:#0f6e5c;--soft:#dcefe9;--red:#b3261e;--redsoft:#f9e2df;--amber:#7a4a00;--ambersoft:#fbedd5;--line:#ded9ce;--rest:#e4ded2;--field:#8a8478;--code:#1b1e24;--card:#fff;--tc:#8a8f98;--display:"Inter Display",Inter,system-ui,sans-serif}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-padding-top:84px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-feature-settings:"calt","kern"}
 a{color:var(--accent)}
-.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 64px}
-header.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:28px}
-header.top a.brand{font-weight:800;color:var(--ink);text-decoration:none;letter-spacing:-.01em}
-.draft{font-size:12px;font-weight:700;color:var(--amber);background:var(--ambersoft);border-radius:99px;padding:3px 10px}
-.eyebrow{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
-h1{font-size:clamp(30px,5vw,48px);line-height:1.1;letter-spacing:-.02em;margin:8px 0 14px;font-weight:850}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
+.skiplink{position:absolute;left:12px;top:-60px;background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;z-index:20;text-decoration:none;font-weight:600}
+.skiplink:focus{top:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1080px;margin:0 auto;padding:22px 20px 64px}
+header.top{display:flex;justify-content:space-between;align-items:center;gap:10px 20px;flex-wrap:wrap;margin-bottom:34px}
+.brandrow{display:flex;align-items:center;gap:10px}
+a.brand{white-space:nowrap;display:inline-flex;align-items:center;gap:10px;font:800 19px/1.2 var(--display);letter-spacing:-.01em;color:var(--ink);text-decoration:none;padding:6px 0}
+.cube{width:26px;height:26px;flex:none}
+.draft{font-size:12px;font-weight:600;color:var(--amber);background:var(--ambersoft);border-radius:99px;padding:2px 10px}
+nav.site{display:flex;gap:4px}
+nav.site a{color:var(--ink);text-decoration:none;font-size:15px;font-weight:600;padding:8px 10px;border-radius:8px;min-height:40px;display:inline-flex;align-items:center}
+nav.site a:hover{background:var(--rest)}
+nav.site a[aria-current=page]{box-shadow:inset 0 -3px 0 var(--accent);border-radius:0}
+h1,h2,h3{font-family:var(--display);font-weight:800;letter-spacing:-.02em}
+h1{font-size:clamp(32px,5.2vw,52px);line-height:1.06;margin:6px 0 14px}
 h1 em{font-style:normal;color:var(--accent)}
-h2{font-size:22px;margin:0 0 10px;letter-spacing:-.01em}
-.lede{font-size:19px;color:var(--muted);margin:0 0 24px;max-width:62ch}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}
-.side{position:sticky;top:20px}
-video{width:100%;aspect-ratio:9/16;border-radius:16px;background:#000;display:block;box-shadow:0 8px 30px rgba(0,0,0,.12)}
-.seedposter{width:100%;aspect-ratio:9/16;border-radius:16px;display:block;object-fit:cover}
-.novideo{aspect-ratio:9/16;border-radius:16px;border:2px dashed var(--line);display:grid;place-items:center;color:var(--muted);text-align:center;padding:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;margin:0 0 20px}
-.card p{margin:0 0 10px}.card p:last-child{margin-bottom:0}
-.flow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+h2{font-size:24px;line-height:1.2;margin:0 0 12px}
+.kicker{font-size:15px;font-weight:600;color:var(--muted);margin:0}
+.kicker a{color:inherit}
+.kicker .dot,.meta .dot{display:inline-block;width:9px;height:9px;border-radius:99px;background:var(--tc);margin-right:7px;vertical-align:1px}
+.lede{font-size:19px;color:var(--muted);margin:0 0 22px;max-width:62ch}
+.intro{font:600 clamp(19px,2.4vw,23px)/1.4 Inter,system-ui,sans-serif;letter-spacing:-.01em;color:var(--muted);max-width:40ch;margin:0 0 30px}
+/* the post page: a storyboard of the video's slides */
+.rail{position:sticky;top:0;z-index:5;background:var(--paper);margin:0 -20px 26px;padding:10px 20px 6px;border-bottom:1px solid transparent}
+.rail.stuck{border-bottom-color:var(--line)}
+.rail .top{display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.rail .top span{overflow:hidden;text-overflow:ellipsis}.rail .top .now{flex:none;max-width:60%;color:var(--ink)}
+.rail .top b{color:var(--ink);font-weight:600}
+.segs{display:flex;gap:5px}
+.segs a{flex:1;height:22px;display:flex;align-items:center}
+.segs a:before{content:"";display:block;width:100%;height:5px;border-radius:3px;background:var(--rest);transition:background .25s}
+.segs a.done:before,.segs a.now:before{background:var(--tc)}
+.segs a.now:before{height:7px}
+.segs a:hover:before{background:var(--field)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:44px;align-items:start}
+.side{grid-column:2;grid-row:1;position:sticky;top:76px}
+.body{grid-column:1;grid-row:1;min-width:0}
+video,.vposter{width:100%;aspect-ratio:9/16;border-radius:18px;background:#000;display:block;object-fit:cover}
+.novideo{aspect-ratio:9/16;border-radius:18px;border:2px dashed var(--field);display:grid;place-items:center;color:var(--muted);text-align:center;padding:20px}
+.side .cap{font-size:14px;color:var(--muted);margin:10px 2px 0}
+.sec{padding:30px 0 32px;border-top:1px solid var(--line)}
+.sec:first-child{border-top:0;padding-top:0}
+.sec p{margin:0 0 12px;max-width:68ch}.sec p:last-child{margin-bottom:0}
+.step{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:2px;font-variant-numeric:tabular-nums}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
 .flow span{border-radius:10px;padding:6px 12px;font-size:14px;font-weight:600}
-.t-ink{background:var(--ink);color:#fff}.t-amber{background:var(--ambersoft);color:var(--amber)}.t-red{background:var(--redsoft);color:var(--red)}
-.eq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;font-weight:700}
+.flow i{font-style:normal;color:var(--muted)}
+.t-ink{background:var(--ink);color:#fff}.t-amber{background:var(--ambersoft);color:var(--amber)}.t-red{background:var(--redsoft);color:var(--red)}.t-accent,.t-green{background:var(--soft);color:var(--accent)}
+.eq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-weight:600}
 .eq span{background:var(--soft);color:var(--accent);border-radius:8px;padding:4px 10px}.eq span.op{background:none;color:var(--muted)}
-table.map{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}
-table.map td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top}
+table.map{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
+table.map td{padding:9px 6px;border-top:1px solid var(--line);vertical-align:top}
 table.map td:first-child{color:var(--muted);width:45%}table.map td:nth-child(2){color:var(--muted);width:24px}
-ul.uses{margin:0;padding-left:20px}ul.uses li{margin:4px 0}
-.skip{margin-top:12px;background:var(--ambersoft);color:#5a3a00;border-radius:10px;padding:10px 14px;font-size:15px}
-.code{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.panel{background:var(--code);border-radius:12px;overflow:hidden}
-.panel .h{padding:8px 14px;font-weight:700;font-size:14px}
+ul.uses{margin:0;padding-left:20px}ul.uses li{margin:5px 0}
+.callout{display:flex;gap:12px;margin-top:16px;border-radius:12px;padding:12px 16px;font-size:15px;border:2px solid}
+.callout:before{flex:none;width:22px;height:22px;border-radius:99px;display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff;margin-top:1px}
+.callout.warn{background:var(--ambersoft);border-color:#e7c27f;color:#4d3000}.callout.warn:before{content:"!";background:var(--amber)}
+.callout.ok{background:var(--soft);border-color:#9fd0c1;color:#0b4a3e}.callout.ok:before{content:"✓";background:var(--accent)}
+.code{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:4px}
+.panel{background:var(--code);border-radius:14px;overflow:hidden;min-width:0}
+.panel .h{padding:8px 14px;font-weight:600;font-size:14px}
 .panel.bad .h{color:#ff8a80;background:#2a1d1f}.panel.good .h{color:#7fd8b8;background:#16282a}
 .panel pre{margin:0;padding:12px 14px;overflow-x:auto;font:13.5px/1.55 "JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;color:#e6e6e6}
 .panel .c{color:#8b93a1}.panel .k{color:#7fd8b8}
-.note{font-size:15px;color:var(--muted);margin-top:12px}
-ul.check{list-style:none;margin:0;padding:0}ul.check li{padding:6px 0 6px 32px;position:relative}
-ul.check li:before{content:"";position:absolute;left:0;top:9px;width:18px;height:18px;border:2px solid var(--accent);border-radius:5px}
-.q{font-weight:700;margin-bottom:8px}
-details summary{cursor:pointer;color:var(--accent);font-weight:600}
-.try{background:var(--ink);color:#fff;border-radius:16px;padding:22px 24px}
-.try h2{color:#fff}.try ol{margin:0;padding-left:22px}.try li{margin:6px 0}
-.try .min{color:#7fd8b8;font-weight:700;font-size:14px}
-.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
-.list{display:grid;gap:14px}
-.item{display:block;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 22px;text-decoration:none;color:var(--ink)}
-.item:hover{border-color:var(--accent)}
-.item .meta{font-size:13px;color:var(--muted);font-weight:600}
-.item h3{margin:4px 0 6px;font-size:21px;letter-spacing:-.01em}
-.item p{margin:0;color:var(--muted);font-size:15px}
-footer{margin-top:40px;font-size:13px;color:var(--muted)}
-.nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px;font-weight:600}
-.nav a{color:var(--ink);text-decoration:none}.nav a:hover{color:var(--accent)}.nav a.up{font-size:13px;font-weight:500;color:var(--muted)}
-.eyebrow a{color:inherit;text-decoration:none}.eyebrow a:hover{text-decoration:underline}
-.search{display:flex;gap:8px;margin:0 0 18px;max-width:560px}
-.search input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
-.search input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
-.search button{font:inherit;font-weight:700;font-size:15px;background:var(--ink);color:#fff;border:0;border-radius:12px;padding:0 18px;cursor:pointer}
-.search.big{max-width:none;margin-bottom:24px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chips.big{gap:8px;margin:0}.chips.post{margin:-10px 0 24px}
-.chip,.tag{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 11px;font-size:13px;font-weight:600;text-decoration:none;line-height:1.6;border:1px solid transparent}
+.panel pre:focus-visible{outline-offset:-3px}
+ul.check{list-style:none;margin:0;padding:0}
+ul.check li{margin:2px 0}
+ul.check label{display:flex;gap:12px;align-items:flex-start;padding:7px 0;cursor:pointer}
+ul.check input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--accent);flex:none;cursor:pointer}
+ul.check input:checked+span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--field)}
+.checkcount{font-size:14px;color:var(--muted);margin-top:8px}
+.q{font-weight:600;margin-bottom:10px}
+details summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
+details p{margin-top:8px}
+.try{background:var(--ink);color:#fff;border-radius:18px;padding:24px 26px;margin-top:8px}
+.try h2{color:#fff}.try .step{color:#b8bcc4}.try ol{margin:0;padding-left:22px}.try li{margin:7px 0}
+.try .min{color:#7fd8b8;font-weight:600;font-size:15px;margin:-4px 0 12px}
+/* lists */
+.feature{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:34px;margin:0 0 44px}
+.feature .thumb{grid-row:1/span 3}.feature .fhead{align-self:end;padding-top:40px}.feature .lede,.feature .go{grid-column:2}.feature .go{margin:0}
+.feature h2{font-size:clamp(28px,3.6vw,40px);line-height:1.08;margin:6px 0 12px}
+.feature h2 a{color:var(--ink);text-decoration:none}.feature h2 a:hover{color:var(--accent)}
+.feature .lede{font-size:18px;margin-bottom:18px}
+.thumb{position:relative;display:block;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:var(--tc)}
+.thumb:after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.18),rgba(0,0,0,.18))}
+.thumb svg{position:absolute;width:42%;left:29%;top:38%;opacity:.55}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb .play{position:absolute;left:12px;bottom:12px;z-index:1;background:rgba(22,24,29,.82);color:#fff;font-size:13px;font-weight:600;border-radius:99px;padding:4px 12px 4px 10px}
+.btn{display:inline-flex;align-items:center;min-height:44px;background:var(--ink);color:#fff;text-decoration:none;font-weight:600;border-radius:12px;padding:0 20px}
+.btn:hover{background:var(--accent)}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;border-top:2px solid var(--ink);padding-top:18px;margin-bottom:6px}
+.toolbar h2{margin:0;font-size:22px}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 8px}
+.filters .more{font-size:14px;font-weight:600;padding:6px 4px}
+.list{display:grid}
+.item{position:relative;display:grid;grid-template-columns:62px minmax(0,1fr);gap:18px;padding:18px 0;border-bottom:1px solid var(--line)}
+.item .thumb{border-radius:10px}.item .thumb svg{opacity:.5}
+.item .meta{font-size:14px;color:var(--muted);font-weight:600}
+.item .t{margin:2px 0 6px;font:800 21px/1.25 var(--display);letter-spacing:-.015em}
+.item .t a{color:var(--ink);text-decoration:none}.item .t a:hover{color:var(--accent)}
+.item .t a:after{content:"";position:absolute;inset:0}
+.item p{margin:0;color:var(--muted);font-size:15px;max-width:72ch}
+.item .chips{position:relative;z-index:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chips.big{gap:8px;margin:0}.chips.post{margin:-8px 0 26px}
+.chip,.tag{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 12px;min-height:30px;font-size:13px;font-weight:600;text-decoration:none;line-height:1.4;border:1px solid transparent}
 .chip{background:var(--card);border-color:var(--line);color:var(--ink)}
 .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .tag{background:transparent;border-color:var(--line);color:var(--muted)}.tag:hover,.chip:hover{border-color:var(--accent)}
 .tag.on{background:var(--soft);color:var(--accent)}
-.chip .n,.tag .n,h2 .n{font-size:12px;font-weight:700;opacity:.6}
-.th0{}.th1{background:#fbe3e1;color:#8c1d18;border-color:#f2c5c1}.th2{background:#e3ecfb;color:#1f4b99;border-color:#c6d6f3}
-.th3{background:#f1e4fa;color:#6b2d91;border-color:#e0c8f0}.th4{background:#fbedd5;color:#7a4a00;border-color:#f1d6a6}
-.th5{background:var(--soft);color:var(--accent);border-color:#b9ddd2}.th6{background:#e6e8eb;color:#2b3038;border-color:#cdd1d7}
-.th7{background:#e5f3e0;color:#2f6b1f;border-color:#c6e3bb}
-.chip.on.th1,.chip.on.th2,.chip.on.th3,.chip.on.th4,.chip.on.th5,.chip.on.th6,.chip.on.th7{background:var(--ink);color:#fff;border-color:var(--ink)}
-.filters .chip{font-size:14px;padding:5px 12px}
+.n{font-size:12px;font-weight:600;color:var(--muted)}.chip.on .n{color:#c9ccd3}[class*=" th"]>.n{color:inherit}
+.th0{--tc:#8a8f98}
+.th1{--tc:#c0392b}.chip.th1,.tag.th1{background:#fbe3e1;color:#8c1d18;border-color:#f2c5c1}
+.th2{--tc:#2f6fd6}.chip.th2{background:#e3ecfb;color:#1f4b99;border-color:#c6d6f3}
+.th3{--tc:#8e44c0}.chip.th3{background:#f1e4fa;color:#6b2d91;border-color:#e0c8f0}
+.th4{--tc:#a86f00}.chip.th4{background:#fbedd5;color:#7a4a00;border-color:#f1d6a6}
+.th5{--tc:#0f6e5c}.chip.th5{background:var(--soft);color:var(--accent);border-color:#b9ddd2}
+.th6{--tc:#2b3038}.chip.th6{background:#e6e8eb;color:#2b3038;border-color:#cdd1d7}
+.th7{--tc:#4c9a2a}.chip.th7{background:#e5f3e0;color:#2f6b1f;border-color:#c6e3bb}
+.chip.on[class*=" th"]{background:var(--ink);color:#fff;border-color:var(--ink)}
 .tagrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-6px 0 22px}
-.tagrow .lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:4px}
-.tagrow .more{font-size:13px;margin-left:4px}
-.item h3 a{color:var(--ink);text-decoration:none}.item h3 a:hover{color:var(--accent)}
-.item h3 a:after{content:"";position:absolute;inset:0}.item{position:relative}.item .chips{position:relative;z-index:1}
+.tagrow .lbl{font-size:14px;font-weight:600;color:var(--muted);margin-right:4px}
+.search{display:flex;gap:8px;margin:0;flex:1;min-width:240px;max-width:460px}
+.search input{flex:1;min-width:0;font:inherit;font-size:16px;min-height:44px;padding:8px 14px;border:1px solid var(--field);border-radius:12px;background:var(--card);color:var(--ink)}
+.search input::placeholder{color:#6b6f78}
+.search input:focus-visible{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.search button{font:inherit;font-weight:600;font-size:15px;min-height:44px;background:var(--ink);color:#fff;border:0;border-radius:12px;padding:0 18px;cursor:pointer}
+.search button:hover{background:var(--accent)}
+.search.big{max-width:none;margin-bottom:24px}
 mark{background:#ffe9a8;color:inherit;border-radius:3px;padding:0 2px}
-.month{margin:0 0 26px}.month h2{font-size:19px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.panelbox{border-top:2px solid var(--ink);padding-top:16px;margin:0 0 30px}
+.month{margin:0 0 30px}.month h2{font-size:20px;border-bottom:2px solid var(--ink);padding-bottom:8px}
 ol.arch{list-style:none;margin:0;padding:0}
-ol.arch li{display:grid;grid-template-columns:118px 14px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px dashed var(--line)}
+ol.arch li{display:grid;grid-template-columns:118px 14px minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
 ol.arch .d{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
-ol.arch .dot{width:10px;height:10px;border-radius:99px;border:1px solid var(--line);align-self:center}
-ol.arch .dot{background:#8a8f98;border:0}ol.arch .dot.th1{background:#c0392b}ol.arch .dot.th2{background:#2f6fd6}ol.arch .dot.th3{background:#8e44c0}ol.arch .dot.th4{background:#d08a00}ol.arch .dot.th5{background:var(--accent)}ol.arch .dot.th6{background:#2b3038}ol.arch .dot.th7{background:#4c9a2a}
+ol.arch .dot{width:10px;height:10px;border-radius:99px;background:var(--tc);align-self:center}
 ol.arch a{color:var(--ink);text-decoration:none;font-weight:600}ol.arch a:hover{color:var(--accent)}
 ol.arch .th{font-size:13px;color:var(--muted)}
-.more-posts{margin-top:40px;border-top:1px solid var(--line);padding-top:24px}
-.pn{display:flex;justify-content:space-between;gap:14px;margin-top:18px}
-.pn a{flex:1;max-width:48%;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}
-.pn a span{display:block;font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.more-posts{margin-top:44px}
+.pn{display:flex;justify-content:space-between;gap:14px;margin-top:22px}
+.pn a{flex:1;max-width:48%;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px;padding:6px 0}
+.pn a span{display:block;font-size:13px;color:var(--muted);font-weight:600}
 .pn a.r{text-align:right;margin-left:auto}
-@media (max-width:620px){ol.arch li{grid-template-columns:14px minmax(0,1fr)}ol.arch .d{grid-column:1/-1}ol.arch .th{grid-column:2}header.top{flex-direction:column;align-items:flex-start}}
-@media (max-width:860px){.grid{grid-template-columns:1fr}.side{position:static;max-width:380px;margin:0 auto}.code{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;margin:0 0 20px}
+.note{font-size:15px;color:var(--muted);margin-top:12px}
+.skip{margin-top:12px;background:var(--ambersoft);color:#4d3000;border-radius:10px;padding:10px 14px;font-size:15px}
+footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media (max-width:860px){.grid{grid-template-columns:1fr;gap:28px}.side,.body{grid-column:1;grid-row:auto}.side{position:static}.side video,.side .vposter,.side .novideo{max-height:68vh;width:auto;max-width:100%;margin:0 auto}.code{grid-template-columns:1fr}}
+@media (max-width:620px){
+header.top{margin-bottom:22px}nav.site{width:100%;justify-content:space-between;margin:0 -10px}
+.feature{grid-template-columns:120px minmax(0,1fr);grid-template-rows:auto;column-gap:16px;margin-bottom:36px}.feature h2{font-size:23px;margin:4px 0 0}
+.feature .thumb{grid-row:auto}.feature .fhead{align-self:center;padding-top:0}.feature .lede{font-size:16px;margin:16px 0}.feature .lede,.feature .go{grid-column:1/-1}
+.item{grid-template-columns:48px minmax(0,1fr);gap:14px}.item .t{font-size:19px}
+ol.arch li{grid-template-columns:14px minmax(0,1fr)}ol.arch .d{grid-column:1/-1}ol.arch .th{grid-column:2}
+.rail{margin:0 -20px 20px}.pn{flex-direction:column}.pn a{max-width:none}.pn a.r{text-align:left;margin-left:0}
+}
 `;
 
-function page(title: string, body: string) {
+const CUBE = `<svg class="cube" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2 24 8 13 14 2 8Z" fill="#3fa58c"/><path d="M2 8 13 14V25L2 19Z" fill="#0f6e5c"/><path d="M24 8 13 14V25L24 19Z" fill="#0a4f42"/></svg>`;
+const NAV: [string, string][] = [["/", "Posts"], ["/archive", "Archive"], ["/tags", "Topics"], ["/search", "Search"]];
+
+function page(title: string, body: string, here = "", script = "") {
+  const nav = NAV.map(([href, label]) => `<a href="${href}"${href === here ? ' aria-current="page"' : ""}>${label}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-${PUBLIC ? "" : '<meta name="robots" content="noindex,nofollow">'}<title>${esc(title)}</title><style>${CSS}</style></head>
-<body><div class="wrap"><header class="top"><a class="brand" href="/">${esc(SITE_NAME)}</a><nav class="nav"><a href="/">Posts</a><a href="/archive">Archive</a><a href="/tags">Topics</a><a href="/search" class="sicon" aria-label="Search">Search</a>${PUBLIC ? "" : '<span class="draft">Private draft</span>'}<a href="/upload" class="up">Upload</a></nav></header>
-${body}<footer>One engineering idea a day, with a short video and a hands-on exercise.</footer></div></body></html>`;
+${PUBLIC ? "" : '<meta name="robots" content="noindex,nofollow">'}<title>${esc(title)}</title>
+<link rel="preload" href="/fonts/display-800.woff2" as="font" type="font/woff2" crossorigin><style>${CSS}</style></head>
+<body><a class="skiplink" href="#main">Skip to content</a><div class="wrap"><header class="top"><div class="brandrow"><a class="brand" href="/">${CUBE}${esc(SITE_NAME)}</a>${PUBLIC ? "" : '<span class="draft">Draft</span>'}</div><nav class="site" aria-label="Site">${nav}</nav></header>
+<main id="main" tabindex="-1">${body}</main><footer><span>One engineering idea a day, with a short video and a hands-on exercise.</span>${PUBLIC ? "" : '<a href="/upload">Upload a post</a>'}</footer></div>${script ? `<script>${script}</script>` : ""}</body></html>`;
 }
 
 function codeLines(lines: string[]) {
@@ -198,33 +293,47 @@ function codeLines(lines: string[]) {
     .join("\n");
 }
 
-function section(s: any): string {
+// Each section is one step of the post, like a slide of the video: "2/8" over its heading.
+function section(s: any, i: number, total: number, slug: string): string {
+  const head = (h: string) => `<span class="step">${i + 1}/${total}</span><h2>${esc(h)}</h2>`;
+  const open = `<section class="sec" id="s${i + 1}" data-title="${esc(s.heading)}">`;
   switch (s.kind) {
     case "text":
-      return `<section class="card"><h2>${esc(s.heading)}</h2>${(s.paragraphs ?? []).map((p: string) => `<p>${esc(p)}</p>`).join("")}
-${s.flow ? `<div class="flow">${s.flow.map((f: any) => `<span class="t-${esc(f.tone)}">${esc(f.label)}</span>`).join("")}</div>` : ""}
+      return `${open}${head(s.heading)}${(s.paragraphs ?? []).map((p: string) => `<p>${esc(p)}</p>`).join("")}
+${s.flow ? `<div class="flow">${s.flow.map((f: any) => `<span class="t-${esc(f.tone)}">${esc(f.label)}</span>`).join('<i aria-hidden="true">→</i>')}</div>` : ""}
 ${s.equation ? `<div class="eq">${s.equation.map((t: string) => `<span class="${/^[+≤=<>-]$/.test(t) ? "op" : ""}">${esc(t)}</span>`).join("")}</div>` : ""}</section>`;
     case "analogy":
-      return `<section class="card"><h2>${esc(s.heading)}</h2><p>${esc(s.story)}</p><table class="map">${(s.mapping ?? [])
-        .map((m: string[]) => `<tr><td>${esc(m[0])}</td><td>→</td><td>${esc(m[1])}</td></tr>`)
-        .join("")}</table></section>`;
+      return `${open}${head(s.heading)}<p>${esc(s.story)}</p><table class="map"><tbody>${(s.mapping ?? [])
+        .map((m: string[]) => `<tr><td>${esc(m[0])}</td><td aria-hidden="true">→</td><td>${esc(m[1])}</td></tr>`)
+        .join("")}</tbody></table></section>`;
     case "uses":
-      return `<section class="card"><h2>${esc(s.heading)}</h2><ul class="uses">${(s.items ?? []).map((i: string) => `<li>${esc(i)}</li>`).join("")}</ul>${
-        s.skip ? `<div class="skip"><b>Skip it when:</b> ${esc(s.skip)}</div>` : ""
+      return `${open}${head(s.heading)}<ul class="uses">${(s.items ?? []).map((i: string) => `<li>${esc(i)}</li>`).join("")}</ul>${
+        s.skip ? `<div class="callout warn"><div><b>Skip it when:</b> ${esc(s.skip)}</div></div>` : ""
       }</section>`;
     case "code":
-      return `<section class="card"><h2>${esc(s.heading)}</h2><div class="code">
-<div class="panel bad"><div class="h">✗ ${esc(s.mistake.title)}</div><pre>${codeLines(s.mistake.lines)}</pre></div>
-<div class="panel good"><div class="h">✓ ${esc(s.better.title)}</div><pre>${codeLines(s.better.lines)}</pre></div></div>
+      return `${open}${head(s.heading)}<div class="code">
+<div class="panel bad"><div class="h">✗ ${esc(s.mistake?.title)}</div><pre tabindex="0">${codeLines(s.mistake?.lines ?? [])}</pre></div>
+<div class="panel good"><div class="h">✓ ${esc(s.better?.title)}</div><pre tabindex="0">${codeLines(s.better?.lines ?? [])}</pre></div></div>
 ${s.note ? `<p class="note">${esc(s.note)}</p>` : ""}</section>`;
-    case "checklist":
-      return `<section class="card"><h2>${esc(s.heading)}</h2><ul class="check">${(s.items ?? []).map((i: string) => `<li>${esc(i)}</li>`).join("")}</ul></section>`;
+    case "checklist": {
+      const items = s.items ?? [];
+      return `${open}${head(s.heading)}<ul class="check" data-key="${esc(slug)}:${i}">${items
+        .map((t: string, j: number) => `<li><label><input type="checkbox" data-i="${j}"><span>${esc(t)}</span></label></li>`)
+        .join("")}</ul><p class="checkcount" aria-live="polite">Tick what you can already do. Your ticks stay in this browser.</p></section>`;
+    }
     case "interview":
-      return `<section class="card"><h2>${esc(s.heading)}</h2><div class="q">${esc(s.question)}</div><details><summary>Show a model answer</summary><p>${esc(s.answer)}</p></details></section>`;
+      return `${open}${head(s.heading)}<div class="q">${esc(s.question)}</div><details><summary>Show a model answer</summary><p>${esc(s.answer)}</p></details></section>`;
     default:
       return "";
   }
 }
+
+// Post page script: section progress in the rail, and checklist ticks kept in localStorage.
+const POST_JS = `(()=>{const secs=[...document.querySelectorAll('.sec')],segs=[...document.querySelectorAll('.segs a')],now=document.querySelector('.rail .now'),rail=document.querySelector('.rail');
+if(secs.length&&segs.length){const upd=()=>{let k=0;const y=(rail?rail.offsetHeight:0)+40;secs.forEach((s,i)=>{if(s.getBoundingClientRect().top<=y)k=i});segs.forEach((a,i)=>{a.classList.toggle('done',i<k);a.classList.toggle('now',i===k)});if(now)now.textContent=(k+1)+'/'+secs.length+' · '+(secs[k].dataset.title||'');if(rail)rail.classList.toggle('stuck',rail.getBoundingClientRect().top<=0&&scrollY>10)};addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);upd()}
+document.querySelectorAll('ul.check').forEach(ul=>{const key='ck:'+ul.dataset.key,box=[...ul.querySelectorAll('input')],out=ul.nextElementSibling;let v=[];try{v=JSON.parse(localStorage.getItem(key)||'[]')}catch(e){}
+const show=()=>{const n=box.filter(b=>b.checked).length;if(out)out.textContent=n?(n===box.length?'All '+n+' done. Nice.':n+' of '+box.length+' done.'):'Tick what you can already do. Your ticks stay in this browser.'};
+box.forEach((b,i)=>{b.checked=v.includes(i);b.addEventListener('change',()=>{const s=box.map((x,j)=>x.checked?j:-1).filter(j=>j>=0);try{localStorage.setItem(key,JSON.stringify(s))}catch(e){}show()})});show()})})();`;
 
 function titleHtml(title: string, hl?: string) {
   const t = esc(title);
@@ -242,24 +351,31 @@ async function postPage(slug: string) {
   const posterKey = p.poster ?? `media/${slug}.jpg`;
   const hasVideo = CONTENT_DIR ? await Bun.file(`${CONTENT_DIR}/${videoKey}`).exists() : await s3!.file(videoKey).exists().catch(() => false);
   const video = hasVideo
-    ? `<video controls playsinline preload="metadata" poster="${esc(mediaUrl(posterKey))}" src="${esc(mediaUrl(videoKey))}"></video>`
+    ? `<video controls playsinline preload="metadata" poster="${esc(mediaUrl(posterKey))}" src="${esc(mediaUrl(videoKey))}" aria-label="Video: ${esc(p.title)}"></video><p class="cap">The short video version of this post.</p>`
     : posterKey in SEED_MEDIA
-      ? `<img class="seedposter" alt="" src="/seed/${esc(posterKey)}"><p class="note">The video for this post isn't uploaded yet.</p>`
+      ? `<img class="vposter" alt="" src="/seed/${esc(posterKey)}"><p class="cap">The video for this post isn't uploaded yet.</p>`
       : `<div class="novideo">The video for this post isn't uploaded yet.</div>`;
   const ex = p.exercise;
   const { me, related, prev, next } = await relatedTo(slug);
   const ti = me?.themeInfo ?? themeOf(p);
+  const sections = (p.sections ?? []).filter((x: any) => x && SECTION_KINDS.has(x.kind));
+  const total = sections.length + (ex ? 1 : 0);
+  const titles = sections.map((x: any) => String(x.heading ?? "")).concat(ex ? ["Try it today"] : []);
+  const rail = total
+    ? `<div class="rail ${ti.tone}"><div class="top"><span>${esc(p.weekday)} · ${esc(ti.label)}</span><span class="now" aria-hidden="true">1/${total} · ${esc(titles[0])}</span></div>
+<nav class="segs" aria-label="Sections of this post">${titles.map((t: string, i: number) => `<a href="#s${i + 1}" aria-label="${i + 1}. ${esc(t)}" title="${esc(t)}"${i === 0 ? ' class="now"' : ""}></a>`).join("")}</nav></div>`
+    : "";
   const chips = `<div class="chips post">${themeChip(ti)}${(me?.tags ?? []).map((t) => tagChip(t)).join("")}</div>`;
   const more = related.length || prev || next
-    ? `<section class="more-posts"><h2>Keep reading</h2>${related.length ? `<div class="list">${related.map((r) => postItem(r)).join("")}</div>` : ""}
-<nav class="pn">${prev ? `<a href="/p/${esc(prev.slug)}"><span>← Older</span>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="r" href="/p/${esc(next.slug)}"><span>Newer →</span>${esc(next.title)}</a>` : ""}</nav></section>`
+    ? `<section class="more-posts"><div class="toolbar"><h2>Keep reading</h2></div>${related.length ? `<div class="list">${related.map((r) => postItem(r, "", 3)).join("")}</div>` : ""}
+<nav class="pn" aria-label="Older and newer posts">${prev ? `<a href="/p/${esc(prev.slug)}"><span>← Older</span>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="r" href="/p/${esc(next.slug)}"><span>Newer →</span>${esc(next.title)}</a>` : ""}</nav></section>`
     : "";
-  const body = `<div class="eyebrow">${esc(p.weekday)} · <a href="/?theme=${esc(ti.key)}">${esc(p.theme)}</a> · ${esc(fmtDate(p.date))}</div>
+  const body = `${rail}<p class="kicker ${ti.tone}"><span class="dot"></span>${esc(fmtDate(p.date))}${p.minutes ? ` · ${esc(p.minutes)} min read` : ""}</p>
 <h1>${titleHtml(p.title, p.highlight)}</h1><p class="lede">${esc(p.lede)}</p>${chips}
-<div class="grid"><main>${(p.sections ?? []).map(section).join("\n")}
-${ex ? `<section class="try"><h2>Try it today</h2><div class="min">${esc(ex.title)} · about ${esc(ex.minutes)} minutes</div><ol>${(ex.steps ?? []).map((s: string) => `<li>${esc(s)}</li>`).join("")}</ol></section>` : ""}
-</main><aside class="side">${video}</aside></div>${more}`;
-  return page(p.title, body);
+<div class="grid"><aside class="side" aria-label="Video">${video}</aside><div class="body">${sections.map((x: any, i: number) => section(x, i, total, slug)).join("\n")}
+${ex ? `<section class="sec" id="s${total}" data-title="Try it today"><div class="try"><span class="step">${total}/${total}</span><h2>Try it today</h2><p class="min">${esc(ex.title)} · about ${esc(ex.minutes)} minutes</p><ol>${(ex.steps ?? []).map((s: string) => `<li>${esc(s)}</li>`).join("")}</ol></div></section>` : ""}
+</div></div>${more}`;
+  return page(p.title, body, "", POST_JS);
 }
 
 // ---- Library: themes, tags, search, archive ----
@@ -349,6 +465,7 @@ type Post = Entry & {
   themeInfo: ThemeInfo;
   tags: string[];
   minutes?: number;
+  poster?: string;
   hay: { title: string; tags: string; theme: string; lede: string; body: string };
   bodyText: string;
   pieces: string[];
@@ -404,6 +521,7 @@ async function library(): Promise<Post[]> {
       themeInfo,
       tags,
       minutes: typeof p.minutes === "number" ? p.minutes : undefined,
+      poster: typeof p.poster === "string" && /^media\/[a-z0-9-]+\.(jpe?g|png)$/.test(p.poster) ? p.poster : undefined,
       bodyText,
       pieces,
       hay: {
@@ -455,14 +573,19 @@ const themeChip = (t: ThemeInfo, n?: number, on = false) =>
 const tagChip = (label: string, n?: number, on = false) =>
   `<a class="tag${on ? " on" : ""}" href="/tag/${esc(slugify(label))}">#${esc(label)}${n !== undefined ? ` <span class="n">${n}</span>` : ""}</a>`;
 
-function postItem(p: Post, extra = "") {
-  return `<article class="item"><div class="meta">${esc(fmtDate(p.date))}${p.minutes ? ` · ${esc(p.minutes)} min read` : ""}</div>
-<h3><a href="/p/${esc(p.slug)}">${esc(p.title)}</a></h3>${extra || `<p>${esc(p.lede)}</p>`}
-<div class="chips">${themeChip(p.themeInfo)}${p.tags.slice(0, 4).map((t) => tagChip(t)).join("")}</div></article>`;
+function thumb(p: Post, label = "") {
+  const img = p.poster ? `<img src="${esc(mediaUrl(p.poster))}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  return `<a class="thumb ${p.themeInfo.tone}" href="/p/${esc(p.slug)}" tabindex="-1" aria-hidden="true">${CUBE}${img}${label ? `<span class="play">${label}</span>` : ""}</a>`;
+}
+
+function postItem(p: Post, extra = "", level = 2, titleHtml = "") {
+  return `<article class="item">${thumb(p)}<div><div class="meta">${esc(fmtDate(p.date))}${p.minutes ? ` · ${esc(p.minutes)} min read` : ""}</div>
+<h${level} class="t"><a href="/p/${esc(p.slug)}">${titleHtml || esc(p.title)}</a></h${level}>${extra || `<p>${esc(p.lede)}</p>`}
+<div class="chips">${themeChip(p.themeInfo)}${p.tags.slice(0, 3).map((t) => tagChip(t)).join("")}</div></div></article>`;
 }
 
 function searchBox(q = "", big = false) {
-  return `<form class="search${big ? " big" : ""}" method="get" action="/search" role="search"><input type="search" name="q" value="${esc(q)}" placeholder="Search posts, e.g. idempotency, retry, JWT" aria-label="Search posts"${big ? " autofocus" : ""}><button type="submit">Search</button></form>`;
+  return `<form class="search${big ? " big" : ""}" method="get" action="/search" role="search"><label class="sr" for="q${big ? "b" : ""}">Search posts</label><input id="q${big ? "b" : ""}" type="search" name="q" value="${esc(q)}" placeholder="Search, e.g. idempotency, retry, JWT"${big ? " autofocus" : ""}><button type="submit">Search</button></form>`;
 }
 
 async function homePage(themeQ: string | null) {
@@ -470,18 +593,24 @@ async function homePage(themeQ: string | null) {
   const theme = resolveTheme(all, themeQ);
   const list = theme ? all.filter((p) => p.themeInfo.key === theme.key) : all;
   const themes = themeCounts(all);
-  const filters = `<nav class="filters" aria-label="Themes"><a href="/" class="chip${theme ? "" : " on"}">All <span class="n">${all.length}</span></a>${themes
+  const filters = `<nav class="filters" aria-label="Themes"><a href="/" class="chip${theme ? "" : " on"}"${theme ? "" : ' aria-current="page"'}>All <span class="n">${all.length}</span></a>${themes
     .map((t) => themeChip(t.info, t.n, t.info.key === theme?.key))
-    .join("")}</nav>`;
-  const top = tagCounts(list).slice(0, 12);
-  const items = list.length ? list.map((p) => postItem(p)).join("") : `<p>${themeQ ? "No posts in this theme yet." : "No posts yet."}</p>`;
-  const intro = theme
-    ? `<div class="eyebrow">Theme</div><h1>${esc(theme.label)}</h1><p class="lede">${list.length} ${list.length === 1 ? "post" : "posts"}. <a href="/">Show all themes</a></p>`
-    : `<div class="eyebrow">Daily · Java, systems, frontend, data, cloud, security, craft</div><h1>${esc(SITE_NAME)}</h1>
-<p class="lede">One concrete idea a mid-level engineer should know, every day: a short video, the explanation, and an exercise to try.</p>`;
-  return page(theme ? `${theme.label} · ${SITE_NAME}` : SITE_NAME, `${intro}${searchBox()}${filters}
-${top.length ? `<div class="tagrow"><span class="lbl">Topics</span>${top.map((t) => tagChip(t.label, t.n)).join("")} <a class="more" href="/tags">All topics</a></div>` : ""}
-<div class="list">${items}</div>`);
+    .join("")}<a class="more" href="/tags">All topics</a></nav>`;
+  if (theme) {
+    const items = list.length ? list.map((p) => postItem(p)).join("") : `<p>No posts in this theme yet. <a href="/">Show every post</a></p>`;
+    return page(`${theme.label} · ${SITE_NAME}`, `<p class="kicker ${theme.tone}"><span class="dot"></span>Theme</p><h1>${esc(theme.label)}</h1>
+<p class="lede">${list.length} ${list.length === 1 ? "post" : "posts"}. <a href="/">Show every post</a></p>
+<div class="toolbar">${searchBox()}</div>${filters}<div class="list">${items}</div>`, "/");
+  }
+  if (!all.length)
+    return page(SITE_NAME, `<h1>${esc(SITE_NAME)}</h1><p class="lede">No posts yet. The first one shows up here as soon as it's uploaded.</p>`, "/");
+  const [first, ...rest] = all;
+  const feature = `<section class="feature ${first.themeInfo.tone}" aria-labelledby="latest">${thumb(first, "▶ Watch")}<div class="fhead">
+<p class="kicker"><span class="dot"></span>Latest · ${esc(fmtDate(first.date))}</p>
+<h2 id="latest"><a href="/p/${esc(first.slug)}">${esc(first.title)}</a></h2></div><p class="lede">${esc(first.lede)}</p>
+<p class="go"><a class="btn" href="/p/${esc(first.slug)}">Watch and read</a></p></section>`;
+  return page(SITE_NAME, `<h1 class="sr">${esc(SITE_NAME)}</h1><p class="intro">One engineering idea a day: a short video, the explanation, and an exercise to try.</p>
+${feature}${rest.length ? `<div class="toolbar"><h2>Earlier posts</h2>${searchBox()}</div>${filters}<div class="list">${rest.map((p) => postItem(p, "", 3)).join("")}</div>` : ""}`, "/");
 }
 
 async function tagPage(key: string) {
@@ -492,20 +621,20 @@ async function tagPage(key: string) {
   const related = tagCounts(list)
     .filter((t) => t.key !== key)
     .slice(0, 8);
-  return page(`#${label} · ${SITE_NAME}`, `<div class="eyebrow">Topic</div><h1>#${esc(label)}</h1>
+  return page(`#${label} · ${SITE_NAME}`, `<p class="kicker">Topic</p><h1>#${esc(label)}</h1>
 <p class="lede">${list.length} ${list.length === 1 ? "post" : "posts"}. <a href="/tags">All topics</a></p>
 ${related.length ? `<div class="tagrow"><span class="lbl">Often with</span>${related.map((t) => tagChip(t.label, t.n)).join("")}</div>` : ""}
-<div class="list">${list.map((p) => postItem(p)).join("")}</div>`);
+<div class="list">${list.map((p) => postItem(p)).join("")}</div>`, "/tags");
 }
 
 async function tagsPage() {
   const all = await library();
   const themes = themeCounts(all);
   const tags = tagCounts(all);
-  return page(`Themes and topics · ${SITE_NAME}`, `<div class="eyebrow">Browse</div><h1>Themes and topics</h1>
+  return page(`Themes and topics · ${SITE_NAME}`, `<h1>Themes and topics</h1>
 <p class="lede">Each weekday has a theme. Topics are picked from what each post covers.</p>
-<section class="card"><h2>Themes</h2><div class="chips big">${themes.map((t) => themeChip(t.info, t.n)).join("") || "<p>No posts yet.</p>"}</div></section>
-<section class="card"><h2>Topics</h2><div class="chips big">${tags.map((t) => tagChip(t.label, t.n)).join("") || "<p>No topics yet.</p>"}</div></section>`);
+<section class="panelbox"><h2>Themes</h2><div class="chips big">${themes.map((t) => themeChip(t.info, t.n)).join("") || "<p>No posts yet.</p>"}</div></section>
+<section class="panelbox"><h2>Topics</h2><div class="chips big">${tags.map((t) => tagChip(t.label, t.n)).join("") || "<p>No topics yet.</p>"}</div></section>`, "/tags");
 }
 
 async function archivePage() {
@@ -528,15 +657,15 @@ async function archivePage() {
       ([k, ps]) => `<section class="month"><h2>${esc(monthName(k))} <span class="n">${ps.length}</span></h2><ol class="arch">${ps
         .map(
           (p) =>
-            `<li><span class="d">${day(p.date)}</span><span class="dot ${p.themeInfo.tone}" title="${esc(p.themeInfo.label)}"></span><a href="/p/${esc(p.slug)}">${esc(p.title)}</a><span class="th">${esc(p.themeInfo.label)}</span></li>`,
+            `<li><span class="d">${day(p.date)}</span><span class="dot ${p.themeInfo.tone}" aria-hidden="true"></span><a href="/p/${esc(p.slug)}">${esc(p.title)}</a><span class="th">${esc(p.themeInfo.label)}</span></li>`,
         )
         .join("")}</ol></section>`,
     )
     .join("");
   const themes = themeCounts(all);
-  return page(`Archive · ${SITE_NAME}`, `<div class="eyebrow">Archive</div><h1>Every post</h1>
+  return page(`Archive · ${SITE_NAME}`, `<h1>Every post</h1>
 <p class="lede">${all.length} ${all.length === 1 ? "post" : "posts"}${all.length ? `, from ${esc(fmtDate(all[all.length - 1].date))} to ${esc(fmtDate(all[0].date))}` : ""}.</p>
-<nav class="filters">${themes.map((t) => themeChip(t.info, t.n)).join("")}</nav>${body || "<p>No posts yet.</p>"}`);
+<nav class="filters" aria-label="Themes">${themes.map((t) => themeChip(t.info, t.n)).join("")}</nav>${body || "<p>No posts yet.</p>"}`, "/archive");
 }
 
 const MAX_Q = 120;
@@ -606,8 +735,8 @@ async function searchPage(q: string) {
   const ts = terms(q);
   if (!ts.length) {
     const tags = tagCounts(all).slice(0, 16);
-    return page(`Search · ${SITE_NAME}`, `<div class="eyebrow">Search</div><h1>Search the posts</h1>${searchBox(q, true)}
-${tags.length ? `<div class="tagrow"><span class="lbl">Or pick a topic</span>${tags.map((t) => tagChip(t.label, t.n)).join("")}</div>` : ""}`);
+    return page(`Search · ${SITE_NAME}`, `<h1>Search the posts</h1>${searchBox(q, true)}
+${tags.length ? `<div class="tagrow"><span class="lbl">Or pick a topic</span>${tags.map((t) => tagChip(t.label, t.n)).join("")}</div>` : ""}`, "/search");
   }
   const W = { title: 6, tags: 5, theme: 3, lede: 2, body: 1 } as const;
   const hits = all
@@ -627,16 +756,16 @@ ${tags.length ? `<div class="tagrow"><span class="lbl">Or pick a topic</span>${t
     .map(({ p }) => {
       const inLede = ts.some((t) => hasWord(p.hay.lede, t));
       const extra = inLede || !ts.some((t) => hasWord(p.hay.body, t)) ? `<p>${highlight(p.lede, ts)}</p>` : `<p>${snippet(p.pieces, ts)}</p>`;
-      return postItem({ ...p, title: p.title }, extra).replace(`<h3><a href="/p/${esc(p.slug)}">${esc(p.title)}</a></h3>`, `<h3><a href="/p/${esc(p.slug)}">${highlight(p.title, ts)}</a></h3>`);
+      return postItem(p, extra, 2, highlight(p.title, ts));
     })
     .join("");
   const n = hits.length;
-  const none = `<p>Nothing matches every word. Try fewer words, or pick a topic:</p><div class="chips">${tagCounts(all)
+  const none = `<p>Nothing matches every word. Try fewer words, or pick a topic.</p><div class="chips">${tagCounts(all)
     .slice(0, 12)
     .map((t) => tagChip(t.label, t.n))
     .join("")}</div>`;
-  return page(`${q} · Search · ${SITE_NAME}`, `<div class="eyebrow">Search</div><h1>${n} ${n === 1 ? "post matches" : "posts match"} “${esc(q.slice(0, MAX_Q))}”</h1>
-${searchBox(q, true)}<div class="list">${n ? items : none}</div>`);
+  return page(`${q} · Search · ${SITE_NAME}`, `<h1>${n} ${n === 1 ? "post matches" : "posts match"} “${esc(q.slice(0, MAX_Q))}”</h1>
+${searchBox(q, true)}<div class="list">${n ? items : none}</div>`, "/search");
 }
 
 // Same theme first, then shared topics; newest first among equals.
@@ -727,7 +856,7 @@ async function store(key: string, body: ArrayBuffer | Uint8Array | string, type:
 function uploadForm(msg = "") {
   return page(
     "Upload a post",
-    `<div class="eyebrow">Publish</div><h1>Upload a post</h1>
+    `<h1>Upload a post</h1>
 <p class="lede">Pick the day's files together: the post (.json), the video (.mp4) and, if there is one, the poster (.jpg or .png). One upload makes the whole post and puts it at the top of the list. To replace the video kit the daily routine downloads, pick its .zip on its own.</p>
 ${msg}
 <form class="card" method="post" action="/upload" enctype="multipart/form-data">
@@ -806,6 +935,11 @@ Bun.serve({
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/healthz") return new Response("ok");
+    const fm = url.pathname.match(/^\/fonts\/([a-z0-9-]+)\.woff2$/);
+    if (fm && FONT_FILES[fm[1]]) {
+      const b = await font(fm[1]);
+      return b ? new Response(b, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=604800" } }) : new Response("Not found", { status: 404 });
+    }
     if (url.pathname === "/robots.txt") return new Response(PUBLIC ? "User-agent: *\nAllow: /\n" : "User-agent: *\nDisallow: /\n");
     // Publishing: PUT /admin/upload/<key> with "Authorization: Bearer <PUBLISH_TOKEN>".
     // Only posts/*.json and media/*.mp4|jpg keys are accepted.
@@ -816,7 +950,7 @@ Bun.serve({
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (CONTENT_DIR && url.pathname.startsWith("/local/media/")) {
       const name = url.pathname.slice("/local/media/".length);
-      if (!/^[a-z0-9-]+\.(mp4|jpg)$/.test(name)) return new Response("Not found", { status: 404 });
+      if (!/^[a-z0-9-]+\.(mp4|jpe?g|png)$/.test(name)) return new Response("Not found", { status: 404 });
       const f = Bun.file(`${CONTENT_DIR}/media/${name}`);
       return (await f.exists()) ? new Response(f) : new Response("Not found", { status: 404 });
     }
@@ -838,7 +972,7 @@ Bun.serve({
       const out = await postPage(m[1]);
       if (out) return html(out);
     }
-    return html(page("Not found", "<h1>Not found</h1><p><a href='/'>All posts</a></p>"), 404);
+    return html(page("Not found", "<h1>Not found</h1><p class='lede'>That page isn't here. It may have been renamed.</p><p><a href='/'>Go to all posts</a> or <a href='/search'>search</a>.</p>"), 404);
   },
 });
 console.log("insight site listening", { local: !!CONTENT_DIR, public: PUBLIC });
