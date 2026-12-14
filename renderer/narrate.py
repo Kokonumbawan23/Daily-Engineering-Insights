@@ -28,7 +28,7 @@ Engines
   espeak  espeak-ng, fully offline, robotic. Useful for testing timing.
 
 Script keys (all optional, top level)
-  "voice": "am_michael"             kokoro voice (am_michael, am_adam, af_heart, bm_george, ...).
+  "voice": "af_bella"               kokoro voice (af_bella, af_heart, bf_emma, am_michael, ...).
                                     An English edge name such as "en-US-AndrewNeural" is mapped to
                                     the default kokoro voice; other edge names use edge.
   "voice_rate": "+5%"               base speaking rate
@@ -52,7 +52,7 @@ MAX_SPEEDUP = 1.3      # faster than this sounds rushed
 TAIL = 0.15            # seconds of silence kept between two clips
 MAX_LAG = 0.8          # how far speech may trail its caption before it counts as out of sync
 SR = 48000
-DEFAULT_VOICE = {"kokoro": "am_michael", "edge": "en-US-AndrewNeural", "espeak": "en-us"}
+DEFAULT_VOICE = {"kokoro": "af_bella", "edge": "en-US-AndrewNeural", "espeak": "en-us"}
 
 KOKORO_PKG = "kokoro-onnx==0.6.1"
 KOKORO_FILES = {  # file name -> (download URL, sha256)

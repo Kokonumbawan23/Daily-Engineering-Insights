@@ -29,7 +29,7 @@ python3 make_video.py examples/2026-12-11-graceful-shutdown.json out
 `out/insight-<date>.mp4` and `out/insight-<date>-poster.png`. Use `--check-only` to stop after
 the check, `--force` to render anyway, and `NPROC` to set the number of workers.
 
-**Voice-over (optional, free):** add `"voice": "am_michael"` to the script. The captions are
+**Voice-over (optional, free):** add `"voice": "af_bella"` to the script. The captions are
 read aloud by [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), an open neural voice that
 runs on the CPU, lined up with their timing, and become the video's soundtrack. No voice service
 or API key is needed: the first run installs `kokoro-onnx` from PyPI and downloads the model

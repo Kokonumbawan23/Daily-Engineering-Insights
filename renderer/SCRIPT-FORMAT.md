@@ -54,7 +54,7 @@ With a top-level `"voice"`, `make_video.py` reads every caption aloud with a fre
 uses that as the video's soundtrack. Without it the video is silent, as before.
 
 ```json
-"voice": "am_michael",           // Kokoro voice: am_michael, am_adam (m), af_heart, af_bella (f), bm_george (UK m)
+"voice": "af_bella",             // Kokoro voice: af_bella (default), af_heart (f), bf_emma (UK f), am_michael, am_adam (m)
 "voice_rate": "+0%",             // optional base speed, e.g. "+5%"
 "voice_engine": "kokoro",        // optional: "kokoro" (default, offline neural), "edge" (online) or "espeak" (robotic)
 "voice_fallback": "none"         // optional: engine to use if the first one fails
