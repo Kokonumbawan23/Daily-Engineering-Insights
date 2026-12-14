@@ -6,7 +6,9 @@
 1. checks the setup (Pillow, ffmpeg, bundled fonts and icon masks)
 2. layout check: renders ~45 sample frames, reports overlapping text/objects
    (OUTDIR/check/layout-report.txt) and saves OUTDIR/check/contact-sheet.png
-   to look at; stops here if it finds overlaps, unless --force
+   to look at; then the visual fit check (fitcheck.py): a stage whose objects the scene's
+   heading and captions never talk about (a shop drawn for a bank analogy) is reported in the
+   same file; stops here if it finds either, unless --force
 3. narration (only when the script has "voice" or you pass --voice): reads every
    caption aloud with an offline neural voice (Kokoro, see narrate.py) and checks that
    the speech fits the captions' timing (OUTDIR/narration-report.txt); stops if it
@@ -62,8 +64,19 @@ def main():
     t0 = time.time()
     rc = subprocess.run(render + [os.path.join(out, "check"), "--check"]).returncode
     print(f"layout check took {time.time() - t0:.0f}s")
-    if rc and "--force" not in sys.argv:
-        sys.exit("layout check found overlaps (see check/layout-report.txt); fix the script and run again, or pass --force")
+    import fitcheck
+    fit, notes = fitcheck.check(content)
+    rep = os.path.join(out, "check", "layout-report.txt")
+    if fit or notes:
+        with open(rep, "a") as fh:
+            fh.write("\n\nVisual fit (does each picture show what its scene says?):\n" + "\n".join(fit + notes) + "\n")
+        print("\n".join(fit + notes))
+    else:
+        print("visual fit check: every object matches its scene")
+    if (rc or fit) and "--force" not in sys.argv:
+        sys.exit("layout check found " + " and ".join(x for x, bad in (("overlaps", rc), ("pictures that don't match "
+                 "their scene", fit)) if bad) + " (see check/layout-report.txt); fix the script and run again, "
+                 "or pass --force")
     if "--check-only" in sys.argv:
         return
     wav = None

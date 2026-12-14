@@ -1,0 +1,1119 @@
+{
+ "date": "2026-12-14",
+ "eyebrow": "Monday \u00b7 Java & Spring Boot",
+ "topic": "Keep remote calls out of @Transactional: connection-pool starvation",
+ "crf": 20,
+ "voice": "am_michael",
+ "scenes": [
+  {
+   "chapter": "Intro",
+   "dur": 7,
+   "parts": [
+    {
+     "type": "title",
+     "y": 420,
+     "at": 0.2,
+     "eyebrow": "Monday \u00b7 Java & Spring Boot",
+     "lines": [
+      [
+       "Don't hold a",
+       false
+      ],
+      [
+       "connection while",
+       false
+      ],
+      [
+       "you wait.",
+       true
+      ]
+     ],
+     "sub": "Why a slow partner call inside @Transactional can take down every endpoint of a Spring Boot service.",
+     "size": 104
+    },
+    {
+     "type": "stage",
+     "at": 1.6,
+     "objects": [
+      {
+       "id": "pool",
+       "kind": "pool",
+       "x": 200,
+       "y": 1500,
+       "scale": 0.55,
+       "at": 1.8,
+       "args": {
+        "n": 6,
+        "busy": 6,
+        "busy_color": "red"
+       }
+      },
+      {
+       "id": "svc",
+       "kind": "server",
+       "x": 540,
+       "y": 1500,
+       "scale": 0.62,
+       "at": 2.0,
+       "args": {
+        "logo": "logos/spring"
+       }
+      },
+      {
+       "id": "pt",
+       "kind": "building",
+       "x": 880,
+       "y": 1500,
+       "scale": 0.62,
+       "at": 2.2,
+       "args": {
+        "icon": "icons/building-bank"
+       }
+      }
+     ],
+     "links": [
+      {
+       "a": "svc",
+       "b": "pool",
+       "at": 2.2
+      },
+      {
+       "a": "svc",
+       "b": "pt",
+       "at": 2.4
+      }
+     ],
+     "flows": [
+      {
+       "a": "svc",
+       "b": "pt",
+       "start": 2.8,
+       "every": 0.6,
+       "travel": 1.2
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0.3,
+     "b": 7.0,
+     "text": "Today: why a slow partner call inside a transaction can take down your whole service."
+    }
+   ]
+  },
+  {
+   "chapter": "Problem",
+   "dur": 17,
+   "heading": "The problem",
+   "kicker": "Friday evening, the partner bank slows down",
+   "parts": [
+    {
+     "type": "stage",
+     "objects": [
+      {
+       "id": "ph",
+       "kind": "phone",
+       "x": 180,
+       "y": 600,
+       "scale": 0.78,
+       "at": 0.2,
+       "label": "Top-ups",
+       "args": {
+        "amount": "Rp 100.000"
+       }
+      },
+      {
+       "id": "pod",
+       "kind": "server",
+       "x": 540,
+       "y": 820,
+       "scale": 0.66,
+       "at": 0.4,
+       "label": "payment-service",
+       "label_dx": 0,
+       "args": {
+        "logo": "logos/spring"
+       },
+       "states": [
+        {
+         "at": 11.0,
+         "state": "dead"
+        }
+       ]
+      },
+      {
+       "id": "pt",
+       "kind": "building",
+       "x": 880,
+       "y": 600,
+       "scale": 0.62,
+       "at": 0.6,
+       "label": "partner-gateway",
+       "args": {
+        "icon": "icons/building-bank"
+       },
+       "states": [
+        {
+         "at": 3.5,
+         "state": "wait"
+        }
+       ]
+      },
+      {
+       "id": "db",
+       "kind": "db",
+       "x": 200,
+       "y": 1250,
+       "scale": 0.7,
+       "at": 0.8,
+       "label": "orders-db",
+       "args": {
+        "logo": "logos/postgresql"
+       }
+      },
+      {
+       "id": "pool1",
+       "kind": "pool",
+       "x": 680,
+       "y": 1230,
+       "scale": 0.62,
+       "at": 1.2,
+       "label": "connection pool",
+       "sub": "3 of 10 in use",
+       "args": {
+        "n": 10,
+        "busy": 3
+       },
+       "states": [
+        {
+         "at": 6.0,
+         "state": "gone"
+        }
+       ]
+      },
+      {
+       "id": "pool2",
+       "kind": "pool",
+       "x": 680,
+       "y": 1230,
+       "scale": 0.62,
+       "at": 6.0,
+       "label": "connection pool",
+       "sub": "10 of 10 in use",
+       "label_color": "red",
+       "args": {
+        "n": 10,
+        "busy": 10,
+        "busy_color": "red"
+       }
+      }
+     ],
+     "links": [
+      {
+       "a": "ph",
+       "b": "pod",
+       "at": 0.6
+      },
+      {
+       "a": "pod",
+       "b": "pt",
+       "at": 0.8
+      },
+      {
+       "a": "pod",
+       "b": "db",
+       "at": 1.0
+      },
+      {
+       "a": "pod",
+       "b": "pool1",
+       "at": 1.4
+      }
+     ],
+     "flows": [
+      {
+       "a": "ph",
+       "b": "pod",
+       "start": 0.8,
+       "every": 0.5,
+       "travel": 0.8,
+       "stop": 15,
+       "refuse_from": 11.0,
+       "refuse_to": 15
+      },
+      {
+       "a": "pod",
+       "b": "pt",
+       "start": 1.6,
+       "every": 0.9,
+       "travel": 2.4,
+       "stop": 11,
+       "color": "amber"
+      }
+     ],
+     "callouts": [
+      {
+       "obj": "pt:top",
+       "text": "replies in 8 s",
+       "color": "amber",
+       "icon": "x",
+       "at": 3.6,
+       "dy": -100
+      },
+      {
+       "obj": "ph:top",
+       "text": "timeout after 30 s",
+       "color": "red",
+       "icon": "x",
+       "at": 11.6,
+       "dy": -50
+      }
+     ]
+    },
+    {
+     "type": "chips",
+     "items": [
+      {
+       "at": 13.0,
+       "y": 1450,
+       "tone": "bad",
+       "text": "Pool exhausted: balance checks fail too, not just top-ups"
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.5,
+     "text": "A top-up opens a transaction, saves a row, then calls the partner bank."
+    },
+    {
+     "a": 5.5,
+     "b": 11.0,
+     "text": "The partner slows to eight seconds. Every waiting request keeps its database connection."
+    },
+    {
+     "a": 11.0,
+     "b": 17,
+     "text": "All ten connections are taken. Even simple balance checks now time out after thirty seconds."
+    }
+   ]
+  },
+  {
+   "chapter": "Analogy",
+   "dur": 18,
+   "heading": "A bank with 10 counters",
+   "kicker": "A counter is a database connection",
+   "parts": [
+    {
+     "type": "stage",
+     "objects": [
+      {
+       "id": "c1",
+       "kind": "counter",
+       "x": 210,
+       "y": 690,
+       "scale": 0.8,
+       "at": 0.1,
+       "args": {
+        "sign": "1"
+       },
+       "states": [
+        {
+         "at": 4.5,
+         "state": "wait"
+        },
+        {
+         "at": 12.6,
+         "state": "ok"
+        }
+       ],
+       "nobadge": true
+      },
+      {
+       "id": "c2",
+       "kind": "counter",
+       "x": 540,
+       "y": 690,
+       "scale": 0.8,
+       "at": 0.2,
+       "args": {
+        "sign": "2"
+       },
+       "states": [
+        {
+         "at": 8.8,
+         "state": "wait"
+        },
+        {
+         "at": 12.6,
+         "state": "ok"
+        }
+       ],
+       "nobadge": true
+      },
+      {
+       "id": "c3",
+       "kind": "counter",
+       "x": 870,
+       "y": 690,
+       "scale": 0.8,
+       "at": 0.3,
+       "args": {
+        "sign": "3"
+       },
+       "states": [
+        {
+         "at": 8.8,
+         "state": "wait"
+        },
+        {
+         "at": 12.6,
+         "state": "ok"
+        }
+       ],
+       "nobadge": true
+      },
+      {
+       "id": "p1",
+       "kind": "person",
+       "x": 155,
+       "y": 745,
+       "scale": 1.1,
+       "at": 0.6,
+       "args": {
+        "color": "amber"
+       },
+       "states": [
+        {
+         "at": 12.6,
+         "state": "gone"
+        }
+       ]
+      },
+      {
+       "id": "p2",
+       "kind": "person",
+       "x": 485,
+       "y": 745,
+       "scale": 1.1,
+       "at": 0.7,
+       "args": {
+        "color": "purple"
+       },
+       "states": [
+        {
+         "at": 12.6,
+         "state": "gone"
+        }
+       ]
+      },
+      {
+       "id": "p3",
+       "kind": "person",
+       "x": 815,
+       "y": 745,
+       "scale": 1.1,
+       "at": 0.8,
+       "args": {
+        "color": "blue"
+       },
+       "states": [
+        {
+         "at": 12.6,
+         "state": "gone"
+        }
+       ]
+      },
+      {
+       "id": "q",
+       "kind": "queue",
+       "x": 330,
+       "y": 1060,
+       "scale": 1.1,
+       "at": 1.0,
+       "label": "the queue outside",
+       "label_dx": 300,
+       "label_dy": -60,
+       "args": {
+        "n": 6
+       },
+       "states": [
+        {
+         "at": 8.8,
+         "state": "wait"
+        },
+        {
+         "at": 13.4,
+         "state": "gone"
+        }
+       ]
+      },
+      {
+       "id": "q2",
+       "kind": "queue",
+       "x": 330,
+       "y": 1060,
+       "scale": 1.1,
+       "at": 13.4,
+       "label": "moving again",
+       "label_dx": 300,
+       "label_dy": -60,
+       "args": {
+        "n": 2
+       }
+      }
+     ],
+     "tokens": [
+      {
+       "at": 1.6,
+       "from": "p1:top",
+       "to": "p1:top",
+       "icon": "icons/phone-call",
+       "color": "red",
+       "label": "on the phone",
+       "dy": -70,
+       "until": 12.4
+      }
+     ],
+     "callouts": [
+      {
+       "obj": "c2:top",
+       "text": "NEXT, please",
+       "color": "accent",
+       "at": 13.0,
+       "dy": -60
+      }
+     ]
+    },
+    {
+     "type": "mapping",
+     "compact": true,
+     "y": 1140,
+     "gap": 14,
+     "items": [
+      {
+       "n": 1,
+       "at": 0.4,
+       "left": "10 counters",
+       "right": "connection pool"
+      },
+      {
+       "n": 2,
+       "at": 4.5,
+       "left": "Phoning at the counter",
+       "right": "HTTP call inside a tx"
+      },
+      {
+       "n": 3,
+       "at": 8.8,
+       "left": "The queue outside",
+       "right": "threads waiting"
+      },
+      {
+       "n": 4,
+       "at": 12.6,
+       "left": "Phone first, then the counter",
+       "right": "short transactions"
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.5,
+     "text": "A bank has ten counters. A customer reaches one, then phones a relative."
+    },
+    {
+     "a": 4.5,
+     "b": 8.8,
+     "text": "They keep the counter the whole call, while doing nothing at all."
+    },
+    {
+     "a": 8.8,
+     "b": 12.6,
+     "text": "Do that at every counter, and the queue outside never moves."
+    },
+    {
+     "a": 12.6,
+     "b": 18,
+     "text": "Better: make the call first, then use the counter only for the paperwork."
+    }
+   ]
+  },
+  {
+   "chapter": "How it works",
+   "dur": 19,
+   "heading": "What really happens",
+   "kicker": "The connection is held until commit",
+   "parts": [
+    {
+     "type": "stage",
+     "objects": [
+      {
+       "id": "pod",
+       "kind": "server",
+       "x": 540,
+       "y": 720,
+       "scale": 0.66,
+       "at": 0.2,
+       "label": "payment-service",
+       "args": {
+        "logo": "logos/spring"
+       }
+      },
+      {
+       "id": "db",
+       "kind": "db",
+       "x": 180,
+       "y": 720,
+       "scale": 0.68,
+       "at": 0.3,
+       "label": "orders-db",
+       "args": {
+        "logo": "logos/postgresql"
+       }
+      },
+      {
+       "id": "pt",
+       "kind": "building",
+       "x": 890,
+       "y": 720,
+       "scale": 0.6,
+       "at": 0.4,
+       "label": "partner-gateway",
+       "args": {
+        "icon": "icons/building-bank"
+       }
+      }
+     ],
+     "links": [
+      {
+       "a": "pod",
+       "b": "db",
+       "at": 0.5,
+       "color": "red",
+       "dashed": false,
+       "width": 6
+      },
+      {
+       "a": "pod",
+       "b": "pt",
+       "at": 0.6
+      }
+     ],
+     "tokens": [
+      {
+       "at": 1.0,
+       "from": "pod",
+       "to": "db:top",
+       "icon": "icons/key",
+       "color": "red",
+       "label": "BEGIN",
+       "travel": 0.8,
+       "until": 19,
+       "dy": -34
+      },
+      {
+       "at": 5.0,
+       "from": "pod",
+       "to": "pt:top",
+       "icon": "icons/clock",
+       "color": "amber",
+       "label": "3 s call",
+       "travel": 1.2,
+       "until": 10.5,
+       "dy": -34,
+       "arc": 30
+      }
+     ]
+    },
+    {
+     "type": "timeline",
+     "y": 960,
+     "t0": 0,
+     "t1": 3,
+     "step": 1,
+     "tracks": [
+      {
+       "label": "Method steps",
+       "at": 6.0,
+       "segs": [
+        {
+         "a": 0,
+         "b": 0.2,
+         "text": "",
+         "color": "accent",
+         "at": 6.1,
+         "dur": 0.3
+        },
+        {
+         "a": 0.2,
+         "b": 2.8,
+         "text": "waiting for partner",
+         "color": "amber",
+         "at": 6.5
+        },
+        {
+         "a": 2.8,
+         "b": 3,
+         "text": "",
+         "color": "accent",
+         "at": 7.4,
+         "dur": 0.3
+        }
+       ]
+      },
+      {
+       "label": "DB connection held",
+       "at": 9.5,
+       "segs": [
+        {
+         "a": 0,
+         "b": 3,
+         "text": "held the whole 3 seconds",
+         "color": "red",
+         "at": 9.7
+        }
+       ]
+      }
+     ],
+     "markers": [
+      {
+       "t": 0,
+       "label": "save",
+       "color": "ink",
+       "at": 6.2,
+       "dy": -40
+      },
+      {
+       "t": 3,
+       "label": "commit",
+       "color": "ink",
+       "at": 7.6,
+       "dy": -40
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "at": 14.0,
+     "y": 1390,
+     "size": 30,
+     "color": "muted",
+     "align": "center",
+     "text": "Spring binds one connection to the thread from the first query until commit."
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.0,
+     "text": "When a transactional method starts, Spring takes a connection and binds it to the thread."
+    },
+    {
+     "a": 5.0,
+     "b": 9.5,
+     "text": "Saving takes milliseconds. The partner call takes seconds."
+    },
+    {
+     "a": 9.5,
+     "b": 14.0,
+     "text": "But the connection stays checked out until the commit at the very end."
+    },
+    {
+     "a": 14.0,
+     "b": 19,
+     "text": "So a slow partner turns into a busy database pool, for everyone."
+    }
+   ]
+  },
+  {
+   "chapter": "The fix",
+   "dur": 21,
+   "heading": "The fix: save, call, finish",
+   "kicker": "Two short transactions, no connection while waiting",
+   "parts": [
+    {
+     "type": "timeline",
+     "y": 380,
+     "t0": 0,
+     "t1": 3,
+     "step": 1,
+     "tracks": [
+      {
+       "label": "Transaction 1: save PENDING",
+       "at": 0.4,
+       "segs": [
+        {
+         "a": 0,
+         "b": 0.25,
+         "text": "",
+         "color": "accent",
+         "at": 0.5,
+         "dur": 0.3
+        }
+       ]
+      },
+      {
+       "label": "Partner call, no transaction",
+       "at": 2.0,
+       "segs": [
+        {
+         "a": 0.25,
+         "b": 2.75,
+         "text": "connection back in pool",
+         "color": "greysoft",
+         "at": 2.2
+        }
+       ]
+      },
+      {
+       "label": "Transaction 2: mark SUCCESS",
+       "at": 4.0,
+       "segs": [
+        {
+         "a": 2.75,
+         "b": 3,
+         "text": "",
+         "color": "accent",
+         "at": 4.1,
+         "dur": 0.3
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "equation",
+     "y": 1000,
+     "at": 8.0,
+     "label": "Before: 50 per second, each holding 3 s",
+     "h": 170,
+     "tokens": [
+      {
+       "t": "50/s",
+       "c": "ink",
+       "size": 40
+      },
+      {
+       "t": "\u00d7",
+       "c": "muted",
+       "size": 40
+      },
+      {
+       "t": "3 s",
+       "c": "red",
+       "size": 40
+      },
+      {
+       "t": "=",
+       "c": "ink",
+       "size": 40
+      },
+      {
+       "t": "150 needed",
+       "c": "red",
+       "size": 40,
+       "big": true
+      }
+     ]
+    },
+    {
+     "type": "equation",
+     "y": 1210,
+     "at": 12.0,
+     "label": "After: each holds about 20 ms",
+     "h": 170,
+     "tokens": [
+      {
+       "t": "50/s",
+       "c": "ink",
+       "size": 40
+      },
+      {
+       "t": "\u00d7",
+       "c": "muted",
+       "size": 40
+      },
+      {
+       "t": "0.02 s",
+       "c": "accent",
+       "size": 40
+      },
+      {
+       "t": "=",
+       "c": "ink",
+       "size": 40
+      },
+      {
+       "t": "1 needed",
+       "c": "accent",
+       "size": 40,
+       "big": true
+      }
+     ]
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.0,
+     "text": "The fix: commit a pending record first, in its own short transaction."
+    },
+    {
+     "a": 4.0,
+     "b": 8.0,
+     "text": "Call the partner with no transaction open, then save the result in a second one."
+    },
+    {
+     "a": 8.0,
+     "b": 13.5,
+     "text": "Before: fifty requests a second, each holding three seconds, needs a hundred and fifty connections."
+    },
+    {
+     "a": 13.5,
+     "b": 21,
+     "text": "After: each holds about twenty milliseconds."
+    }
+   ]
+  },
+  {
+   "chapter": "Code",
+   "dur": 22,
+   "heading": "Mistake vs. better",
+   "kicker": "TopUpService.java",
+   "parts": [
+    {
+     "type": "code",
+     "panels": [
+      {
+       "kind": "bad",
+       "title": "Mistake",
+       "y": 330,
+       "at": 0.3,
+       "dim_at": 9.8,
+       "dim_to": 0.6,
+       "lines": [
+        "@Transactional",
+        "public Result topUp(TopUpCmd cmd) {",
+        "  Txn tx = repo.save(Txn.pending(cmd));",
+        "  // HTTP call, connection still held",
+        "  var res = partnerClient.charge(cmd);",
+        "  tx.markSuccess(res.ref());",
+        "  return Result.of(tx);",
+        "}"
+       ],
+       "highlights": [
+        {
+         "lines": [
+          0
+         ],
+         "at": 1.2
+        },
+        {
+         "lines": [
+          3,
+          4
+         ],
+         "at": 4.0
+        }
+       ]
+      },
+      {
+       "kind": "good",
+       "title": "Better",
+       "y": 760,
+       "at": 9.6,
+       "lines": [
+        "// no @Transactional on this method",
+        "public Result topUp(TopUpCmd cmd) {",
+        "  // tx 1: short, commits PENDING",
+        "  Txn tx = txTemplate.execute(s ->",
+        "      repo.save(Txn.pending(cmd)));",
+        "  // no tx open, timeout set",
+        "  var res = partnerClient.charge(cmd);",
+        "  // tx 2: short, final status",
+        "  return txTemplate.execute(s ->",
+        "      finish(tx.getId(), res));",
+        "}"
+       ],
+       "highlights": [
+        {
+         "lines": [
+          3,
+          4
+         ],
+         "at": 10.6
+        },
+        {
+         "lines": [
+          6
+         ],
+         "at": 13.0
+        },
+        {
+         "lines": [
+          8,
+          9
+         ],
+         "at": 15.0
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "at": 17.0,
+     "y": 1420,
+     "size": 27,
+     "color": "muted",
+     "font": "med",
+     "text": "A job retries rows stuck in PENDING. Calling this.method() skips the proxy, so use TransactionTemplate."
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.0,
+     "text": "The mistake: one transactional method that saves, calls the partner, then updates."
+    },
+    {
+     "a": 5.0,
+     "b": 10.0,
+     "text": "The partner call sits in the middle, so the connection waits with it."
+    },
+    {
+     "a": 10.0,
+     "b": 16.0,
+     "text": "Better: a transaction template for each short write, and the HTTP call in between."
+    },
+    {
+     "a": 16.0,
+     "b": 22,
+     "text": "A recovery job finishes stuck pending rows. And self calls skip the proxy, so use a template."
+    }
+   ]
+  },
+  {
+   "chapter": "Takeaway",
+   "dur": 12,
+   "heading": "Takeaway",
+   "kicker": "Transactions are for the database, not for waiting.",
+   "parts": [
+    {
+     "type": "flowchips",
+     "y": 380,
+     "items": [
+      {
+       "text": "Save",
+       "fill": "accent",
+       "at": 0.5
+      },
+      {
+       "text": "Call",
+       "fill": "amber",
+       "at": 1.3
+      },
+      {
+       "text": "Finish",
+       "fill": "ink",
+       "at": 2.1
+      }
+     ]
+    },
+    {
+     "type": "checklist",
+     "y": 540,
+     "at": 4.0,
+     "title": "Mid-level check",
+     "items": [
+      {
+       "text": "Explain when Spring takes and returns a connection",
+       "at": 4.3
+      },
+      {
+       "text": "Size a pool with rate times hold time",
+       "at": 5.3
+      },
+      {
+       "text": "Split work around remote calls with PENDING",
+       "at": 6.3
+      },
+      {
+       "text": "Spot self-invocation that skips the proxy",
+       "at": 7.3
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "at": 8.0,
+     "y": 1300,
+     "size": 30,
+     "color": "ink",
+     "font": "semi",
+     "align": "center",
+     "text": "Interview: why did one slow partner make every endpoint time out?"
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.5,
+     "text": "Takeaway: save, call, finish. Never wait on the network inside a transaction."
+    },
+    {
+     "a": 5.5,
+     "b": 12,
+     "text": "Interview question: why did one slow partner make every endpoint time out? Now you know."
+    }
+   ]
+  },
+  {
+   "chapter": "Try it",
+   "dur": 11,
+   "heading": "Try it today",
+   "kicker": "About 25 minutes on your laptop",
+   "parts": [
+    {
+     "type": "steps",
+     "y": 350,
+     "at": 0.4,
+     "title": "Starve the pool, then fix it",
+     "steps": [
+      "Spring Boot app, pool size 3, an endpoint that saves a row and calls a stub that sleeps 2 s.",
+      "Fire 20 parallel requests with hey or k6. Watch the pending threads metric.",
+      "Hit a second, read-only endpoint at the same time. Note its latency.",
+      "Split into save, call, finish and run again. Compare."
+     ]
+    },
+    {
+     "type": "text",
+     "at": 5.5,
+     "y": 1420,
+     "size": 28,
+     "color": "muted",
+     "align": "center",
+     "text": "Daily engineering insight \u00b7 Mon 14 Dec 2026"
+    }
+   ],
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.5,
+     "text": "Try it: shrink the pool to three, add a slow stub, and load test."
+    },
+    {
+     "a": 5.5,
+     "b": 11,
+     "text": "Watch the read endpoint suffer. Then split the transaction and compare."
+    }
+   ]
+  }
+ ]
+}

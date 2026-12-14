@@ -14,7 +14,9 @@ It does three things:
 
 1. Checks the setup (Pillow, ffmpeg, bundled fonts, icon masks) and the script's top-level keys.
 2. Layout check: renders about 45 sample frames, writes `OUTDIR/check/layout-report.txt` and
-   `OUTDIR/check/contact-sheet.png`. If anything overlaps, it stops with exit code 1
+   `OUTDIR/check/contact-sheet.png`, then the visual fit check (a picture that the scene's
+   captions never talk about, like a shop front for a bank analogy, goes in the same report).
+   If anything overlaps or doesn't fit, it stops with exit code 1
    (pass `--force` to render anyway, `--check-only` to stop after the check).
 3. Narration, only if the script has `"voice"` (or you pass `--voice`): reads each caption aloud
    with an offline neural voice (Kokoro), checks the speech fits the caption timing
@@ -61,10 +63,14 @@ render finished in about 61 s and produced the MP4, poster and script copy.
   `--stills 3,10.5` for single frames, `--check` for the layout check alone).
 - `narrate.py`: voice-over from the captions (`narrate.py script.json OUTDIR` to try a voice;
   see "Narration" in `SCRIPT-FORMAT.md`).
-- `iso.py`: isometric object builders (pod, load balancer, database, phone, building,
-  Kubernetes tile, shop, person).
-- `assets/`: Tabler icons and Simple Icons logos (SVG), their masks in `assets/png/`, and
+- `iso.py`: isometric object builders (pod, server, load balancer, database, pool, queue,
+  counter with clerk, browser, document, cloud, icon block, phone, building, Kubernetes tile,
+  shop, person).
+- `fitcheck.py`: the visual fit check (does each stage show what its scene says?), run by
+  `make_video.py` after the layout check.
+- `assets/`: about 190 Tabler icons and 11 Simple Icons logos (SVG), their masks in `assets/png/`, and
   `LICENSES.md`.
 - `fonts/`: bundled fonts and their licences.
 - `tools/make_masks.py`: rebuilds `assets/png/` from the SVGs.
-- `examples/`: checked example scripts.
+- `examples/`: checked example scripts (Kubernetes graceful shutdown; remote calls inside
+  `@Transactional` with a bank-counter analogy).

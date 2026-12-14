@@ -2,9 +2,11 @@
 
 Videos made from these assets are planned for a public website, so each source is listed here.
 
-## Tabler Icons 3.57.0 (assets/icons/)
-MIT licence (see icons/LICENSE-tabler.txt). Free to use, change and publish. Used for generic objects:
-phone, wallet, bank, shop, load balancer, server, database, lock, door, clock, hourglass, bolt, etc.
+## Tabler Icons 3.57.0 and 3.58.0 (assets/icons/)
+MIT licence (see icons/LICENSE-tabler.txt). Free to use, change and publish. Used for generic objects
+and tokens: phone, wallet, bank, shop, load balancer, server, database, lock, door, clock, queue,
+plug, api, file, mail, truck, chef hat, etc. The first 21 came from 3.57.0, the rest from the
+@tabler/icons 3.58.0 npm package (same licence).
 
 ## Simple Icons 16.40.0 (assets/logos/)
 The Simple Icons package is CC0-1.0 (see logos/LICENSE-simple-icons.md), but each logo is a
