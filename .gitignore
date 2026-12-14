@@ -28,3 +28,6 @@ insight-kit.zip
 .env
 .env.*
 !.env.example
+
+# Exercise builds
+exercises/**/target/

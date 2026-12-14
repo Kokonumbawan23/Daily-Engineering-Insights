@@ -1,0 +1,9 @@
+[
+ {
+  "date": "2026-12-14",
+  "folder": "2026-12-14-remote-calls-transactional",
+  "title": "Free the connection while the partner is slow",
+  "minutes": 25,
+  "stack": "Java 21 · Spring Boot 4.1 · JUnit 5 · H2"
+ }
+]

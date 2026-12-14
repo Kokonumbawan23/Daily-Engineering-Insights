@@ -6,12 +6,13 @@ security, engineering craft), and each post covers why it matters, how it works,
 analogy, a mistake vs. better code example, a mid-level checklist, an interview question and a
 small exercise.
 
-The project has three parts:
+The project has four parts:
 
 | Folder | What it is |
 |---|---|
 | `renderer/` | Python renderer that turns one JSON script into a 1080x1920 MP4 with animated isometric objects, product logos, captions and a poster PNG. No browser, GPU or network needed. |
 | `site/` | A small website (one Bun file) that lists the posts and plays the videos. Runs as a Railway Function with a Railway bucket for content. |
+| `exercises/` | A starter project per post whose tests fail until you apply the post's fix, with the solution kept apart. The site offers it as a zip under "Try it today". See `site/posts/EXERCISE.md`. |
 | `docs/` | The prompt and setup for the daily routine that writes, renders and publishes a post every morning. |
 
 ## Render a video

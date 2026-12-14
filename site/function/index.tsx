@@ -189,6 +189,21 @@ details p{margin-top:8px}
 .try{background:var(--ink);color:#fff;border-radius:18px;padding:24px 26px;margin-top:8px}
 .try h2{color:#fff}.try .step{color:#b8bcc4}.try ol{margin:0;padding-left:22px}.try li{margin:7px 0}
 .try .min{color:#7fd8b8;font-weight:600;font-size:15px;margin:-4px 0 12px}
+.proj{margin-top:24px;padding-top:22px;border-top:1px solid #343944}
+.proj h3{color:#fff;font:800 20px/1.2 var(--display);margin:0 0 6px}
+.proj p{color:#d6d9de;margin:6px 0}.proj p b{color:#fff}
+.proj .pmeta{color:#7fd8b8;font-size:15px;font-weight:600}
+.proj code,.proj pre{font-family:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace}
+.proj p code{background:#2a2e37;border-radius:6px;padding:1px 6px;font-size:14px;color:#fff}
+.proj .run{display:flex;gap:12px;align-items:center;background:#0d0f13;border-radius:10px;padding:10px 14px;margin:14px 0}
+.proj .run span{color:#7fd8b8;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}.proj .run code{color:#fff;font-size:15px}
+.proj .pbtns{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:16px 0 8px}
+.proj a{color:#7fd8b8}.proj a.btn{background:#7fd8b8;color:#0d0f13;text-decoration:none;font-weight:700;border-radius:10px;padding:10px 16px;min-height:44px;display:inline-flex;align-items:center}
+.proj a.btn:hover{background:#a5e6cf}
+.proj details{margin-top:6px}.proj details summary{color:#7fd8b8}
+.proj details.f{margin:2px 0 2px 14px}.proj details.f summary{font:400 14px/1.5 "JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;color:#d6d9de;padding:4px 0}
+.proj pre{background:#0d0f13;color:#e6e6e6;padding:12px 14px;border-radius:10px;overflow:auto;font-size:13px;line-height:1.5;max-height:460px;margin:6px 0 10px}
+.proj .sol>p{font-size:15px}
 /* lists */
 .feature{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:34px;margin:0 0 44px}
 .feature .thumb{grid-row:1/span 3}.feature .fhead{align-self:end;padding-top:40px}.feature .lede,.feature .go{grid-column:2}.feature .go{margin:0}
@@ -355,7 +370,8 @@ async function postPage(slug: string) {
     : posterKey in SEED_MEDIA
       ? `<img class="vposter" alt="" src="/seed/${esc(posterKey)}"><p class="cap">The video for this post isn't uploaded yet.</p>`
       : `<div class="novideo">The video for this post isn't uploaded yet.</div>`;
-  const ex = p.exercise;
+  const proj = await exerciseFor(p);
+  const ex = p.exercise ?? (proj ? { title: proj.b.title, minutes: proj.b.minutes, steps: [] } : null);
   const { me, related, prev, next } = await relatedTo(slug);
   const ti = me?.themeInfo ?? themeOf(p);
   const sections = (p.sections ?? []).filter((x: any) => x && SECTION_KINDS.has(x.kind));
@@ -373,9 +389,136 @@ async function postPage(slug: string) {
   const body = `${rail}<p class="kicker ${ti.tone}"><span class="dot"></span>${esc(fmtDate(p.date))}${p.minutes ? ` · ${esc(p.minutes)} min read` : ""}</p>
 <h1>${titleHtml(p.title, p.highlight)}</h1><p class="lede">${esc(p.lede)}</p>${chips}
 <div class="grid"><aside class="side" aria-label="Video">${video}</aside><div class="body">${sections.map((x: any, i: number) => section(x, i, total, slug)).join("\n")}
-${ex ? `<section class="sec" id="s${total}" data-title="Try it today"><div class="try"><span class="step">${total}/${total}</span><h2>Try it today</h2><p class="min">${esc(ex.title)} · about ${esc(ex.minutes)} minutes</p><ol>${(ex.steps ?? []).map((s: string) => `<li>${esc(s)}</li>`).join("")}</ol></div></section>` : ""}
+${ex ? `<section class="sec" id="s${total}" data-title="Try it today"><div class="try"><span class="step">${total}/${total}</span><h2>Try it today</h2><p class="min">${esc(ex.title)} · about ${esc(ex.minutes)} minutes</p>${(ex.steps ?? []).length ? `<ol>${ex.steps.map((s: string) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}${proj ? projectHtml(slug, proj) : ""}</div></section>` : ""}
 </div></div>${more}`;
   return page(p.title, body, "", POST_JS);
+}
+
+// ---- Hands-on exercises ----
+// A post's "Try it today" can come with a starter project: a small project whose tests fail until
+// the reader applies the post's fix. The project (a "bundle", see posts/EXERCISE.md) is either in
+// the post itself as exercise.project, or in the GitHub repo as exercises/<folder>/exercise.json,
+// found by the post's date through exercises/index.json. The site serves it as a zip download.
+const EXERCISE_REPO = env.EXERCISE_REPO ?? "kokonumbawan23/daily-engineering-insights";
+const EXERCISE_BASE = (env.EXERCISE_BASE ?? `https://raw.githubusercontent.com/${EXERCISE_REPO}/main/exercises`).replace(/\/$/, "");
+const EXERCISE_DIR = env.EXERCISE_DIR; // local folder instead of GitHub, for previews
+const EX_PATH = /^(?!\/)(?!.*\.\.)[A-Za-z0-9._@+-]+(\/[A-Za-z0-9._@+-]+)*$/;
+type Bundle = { title: string; minutes?: number; stack?: string; run: string; expect?: string; edit?: string[]; files: Record<string, string>; solution: Record<string, string> };
+type Exercise = { b: Bundle; name: string; folder?: string };
+
+function validBundle(b: any): b is Bundle {
+  if (!b || typeof b !== "object" || typeof b.title !== "string" || typeof b.run !== "string") return false;
+  for (const k of ["files", "solution"]) {
+    const f = b[k];
+    if (!f || typeof f !== "object" || Array.isArray(f)) return false;
+    for (const [path, text] of Object.entries(f)) if (!EX_PATH.test(path) || typeof text !== "string") return false;
+  }
+  const all = { ...b.files, ...b.solution };
+  return Object.keys(all).length > 0 && Object.keys(all).length <= 60 && JSON.stringify(all).length <= 400_000;
+}
+
+const exCache = new Map<string, { at: number; value: any }>();
+async function exerciseJson(rel: string): Promise<any | null> {
+  const hit = exCache.get(rel);
+  if (hit && Date.now() - hit.at < (hit.value === null ? 120_000 : 600_000)) return hit.value;
+  let value: any = null;
+  try {
+    if (EXERCISE_DIR) {
+      const f = Bun.file(`${EXERCISE_DIR}/${rel}`);
+      if (await f.exists()) value = await f.json();
+    } else {
+      const r = await fetch(`${EXERCISE_BASE}/${rel}`, { signal: AbortSignal.timeout(5000) });
+      if (r.ok) value = await r.json();
+      else if (r.status !== 404) console.error("exercise fetch", rel, r.status);
+    }
+  } catch (e) {
+    console.error("exercise fetch failed", rel, String(e));
+  }
+  exCache.set(rel, { at: Date.now(), value });
+  return value;
+}
+
+async function exerciseFor(p: any): Promise<Exercise | null> {
+  const inline = p?.exercise?.project;
+  if (inline) return validBundle(inline) ? { b: inline, name: `${p.slug}-exercise` } : null;
+  const index = await exerciseJson("index.json");
+  if (!Array.isArray(index)) return null;
+  const e = index.find((x: any) => x && x.date === p.date && typeof x.folder === "string" && /^[a-z0-9-]{3,120}$/.test(x.folder));
+  if (!e) return null;
+  const b = await exerciseJson(`${e.folder}/exercise.json`);
+  return validBundle(b) ? { b, name: e.folder, folder: e.folder } : null;
+}
+
+// Files in reading order: README, main code, tests, then the rest.
+function fileOrder(paths: string[]): string[] {
+  const rank = (f: string) => (/^readme/i.test(f) ? 0 : f.includes("/main/") ? 1 : f.includes("/test/") ? 2 : 3);
+  return [...paths].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+// A plain zip (stored, not compressed): small text projects don't need more.
+function makeZip(entries: [string, string][]): Uint8Array {
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  const DOS_TIME = 0, DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
+  for (const [name, text] of entries) {
+    const n = enc.encode(name), d = enc.encode(text), crc = Bun.hash.crc32(d) >>> 0;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, DOS_TIME, true); h.setUint16(12, DOS_DATE, true); h.setUint32(14, crc, true);
+    h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, n.length, true); h.setUint16(28, 0, true);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 0x031e, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, DOS_TIME, true); c.setUint16(14, DOS_DATE, true); c.setUint32(16, crc, true);
+    c.setUint32(20, d.length, true); c.setUint32(24, d.length, true); c.setUint16(28, n.length, true);
+    c.setUint32(38, ((/(^|\/)(mvnw|gradlew)$|\.sh$/.test(name) ? 0o755 : 0o644) << 16) >>> 0, true); c.setUint32(42, offset, true);
+    parts.push(new Uint8Array(h.buffer), n, d);
+    central.push(new Uint8Array(c.buffer), n);
+    offset += 30 + n.length + d.length;
+  }
+  const size = central.reduce((a, x) => a + x.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  const all = [...parts, ...central, new Uint8Array(end.buffer)];
+  const out = new Uint8Array(all.reduce((a, x) => a + x.length, 0));
+  let at = 0;
+  for (const x of all) { out.set(x, at); at += x.length; }
+  return out;
+}
+
+async function exerciseZip(slug: string, kind: string): Promise<Response | null> {
+  if (!/^[a-z0-9-]{3,120}$/.test(slug)) return null;
+  const p = await readJson(`posts/${slug}.json`);
+  const ex = p && (await exerciseFor(p));
+  if (!ex) return null;
+  const files = kind === "solved" ? { ...ex.b.files, ...ex.b.solution } : ex.b.files;
+  const root = kind === "solved" ? `${ex.name}-solved` : ex.name;
+  const body = makeZip(fileOrder(Object.keys(files)).map((f) => [`${root}/${f}`, files[f]]));
+  return new Response(body, {
+    headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="${root}.zip"`, "cache-control": "private, max-age=300" },
+  });
+}
+
+function filesHtml(files: Record<string, string>, open = false): string {
+  return fileOrder(Object.keys(files))
+    .map((f) => `<details class="f"${open ? " open" : ""}><summary>${esc(f)}</summary><pre tabindex="0">${esc(files[f])}</pre></details>`)
+    .join("");
+}
+
+function projectHtml(slug: string, ex: Exercise): string {
+  const b = ex.b;
+  const edit = (b.edit ?? []).map((f) => `<code>${esc(f.split("/").pop())}</code>`).join(", ");
+  const meta = [b.minutes ? `about ${esc(b.minutes)} minutes` : "", b.stack ? esc(b.stack) : ""].filter(Boolean).join(" · ");
+  const gh = ex.folder ? ` <a href="https://github.com/${esc(EXERCISE_REPO)}/tree/main/exercises/${esc(ex.folder)}/starter">View it on GitHub</a>` : "";
+  const nFiles = Object.keys(b.files).length;
+  return `<div class="proj"><h3>Starter project: ${esc(b.title)}</h3>${meta ? `<p class="pmeta">${meta}</p>` : ""}
+<p>Download it, run the tests, and make them pass.${b.expect ? ` <b>${esc(b.expect)}.</b>` : ""}${edit ? ` Change ${edit}, and leave the tests as they are.` : ""}</p>
+<div class="run"><span>Run</span><code>${esc(b.run)}</code></div>
+<div class="pbtns"><a class="btn" href="/x/${esc(slug)}/starter.zip" download>Download the starter (.zip)</a>${gh}</div>
+<details><summary>Browse the ${nFiles} files</summary>${filesHtml(b.files)}</details>
+<details class="sol"><summary>Show the solution</summary><p>Give it a real try first: the failing tests are the lesson. The solution changes ${Object.keys(b.solution).length === 1 ? "one file" : `${Object.keys(b.solution).length} files`}. <a href="/x/${esc(slug)}/solved.zip" download>Download the solved project</a></p>${filesHtml(b.solution, true)}</details></div>`;
 }
 
 // ---- Library: themes, tags, search, archive ----
@@ -471,7 +614,7 @@ type Post = Entry & {
   pieces: string[];
 };
 
-const SKIP_KEYS = new Set(["slug", "date", "weekday", "video", "poster", "kind", "tone", "minutes", "highlight", "tags"]);
+const SKIP_KEYS = new Set(["slug", "date", "weekday", "video", "poster", "kind", "tone", "minutes", "highlight", "tags", "project"]);
 function strings(v: any, out: string[] = [], key = ""): string[] {
   if (SKIP_KEYS.has(key)) return out;
   if (typeof v === "string") out.push(v);
@@ -967,6 +1110,8 @@ Bun.serve({
       const out = await tagPage(tm[1]);
       if (out) return html(out);
     }
+    const xm = url.pathname.match(/^\/x\/([^/]+)\/(starter|solved)\.zip$/);
+    if (xm) return (await exerciseZip(xm[1], xm[2])) ?? new Response("Not found", { status: 404 });
     const m = url.pathname.match(/^\/p\/([^/]+)\/?$/);
     if (m) {
       const out = await postPage(m[1]);

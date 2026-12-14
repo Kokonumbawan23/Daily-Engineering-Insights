@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-14",
+  "title": "Free the connection while the partner is slow",
+  "minutes": 25,
+  "stack": "Java 21 · Spring Boot 4.1 · JUnit 5 · H2",
+  "run": "mvn test",
+  "expect": "3 of 6 tests fail until you fix TopUpService",
+  "edit": ["src/main/java/dev/insight/topup/TopUpService.java"]
+}
