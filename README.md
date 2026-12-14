@@ -29,12 +29,13 @@ python3 make_video.py examples/2026-12-11-graceful-shutdown.json out
 `out/insight-<date>.mp4` and `out/insight-<date>-poster.png`. Use `--check-only` to stop after
 the check, `--force` to render anyway, and `NPROC` to set the number of workers.
 
-**Voice-over (optional, free):** add `"voice": "en-US-AndrewNeural"` to the script (or
-`id-ID-ArdiNeural` / `id-ID-GadisNeural` for Bahasa Indonesia) and `pip install edge-tts`.
-The captions are read aloud, lined up with their timing, and become the video's soundtrack.
-It needs network access to `speech.platform.bing.com`; without it the video renders silent.
+**Voice-over (optional, free):** add `"voice": "am_michael"` to the script. The captions are
+read aloud by [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), an open neural voice that
+runs on the CPU, lined up with their timing, and become the video's soundtrack. No voice service
+or API key is needed: the first run installs `kokoro-onnx` from PyPI and downloads the model
+(about 120 MB, from GitHub) into `~/.cache/insight-kit/kokoro`.
 Details: "Narration" in `renderer/SCRIPT-FORMAT.md`.
-A 2-minute video takes about a minute on 4 CPUs.
+A 2-minute video takes about a minute on 4 CPUs, plus about 2 minutes for the voice-over.
 
 The script format (scenes, stage objects, flows, tokens, captions, code panels) is in
 `renderer/SCRIPT-FORMAT.md`; `renderer/README.md` has more detail.

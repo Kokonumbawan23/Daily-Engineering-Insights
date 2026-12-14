@@ -17,13 +17,15 @@ It does three things:
    `OUTDIR/check/contact-sheet.png`. If anything overlaps, it stops with exit code 1
    (pass `--force` to render anyway, `--check-only` to stop after the check).
 3. Narration, only if the script has `"voice"` (or you pass `--voice`): reads each caption aloud
-   with a free AI voice (edge-tts), checks the speech fits the caption timing
-   (`OUTDIR/narration-report.txt`) and stops if it doesn't (unless `--force`). If the voice
-   service can't be reached, it warns and the video stays silent. `--silent` skips it.
+   with an offline neural voice (Kokoro), checks the speech fits the caption timing
+   (`OUTDIR/narration-report.txt`) and stops if it doesn't (unless `--force`). If no voice can
+   be made, it warns and the video stays silent. `--silent` skips it.
 4. Renders `OUTDIR/insight-<date>.mp4` (with the narration as its soundtrack) and
    `OUTDIR/insight-<date>-poster.png`, and copies the script to `OUTDIR/script.json`.
 
-Time on 4 CPUs: about 5 s for the check and about 1 minute for a 2-minute video.
+Time on 4 CPUs: about 5 s for the check, about 2 minutes for the voice-over (voiced clips are
+cached in `OUTDIR/narration.cache`, so a re-run only voices changed captions) and about
+1 minute for a 2-minute video.
 Set `NPROC` to change the number of worker processes.
 
 Example (today's checked script):
@@ -43,8 +45,9 @@ The script format is in `SCRIPT-FORMAT.md`.
 | ffmpeg (with libx264) | 6.1 installed | `apt-get install -y ffmpeg` |
 | Fonts | bundled in `fonts/` (Inter, DejaVu Sans Mono) | nothing to install |
 | Icons and logos | pre-rendered masks bundled in `assets/png/` | nothing to install |
-| edge-tts (only for narration) | not installed | `python3 -m pip install edge-tts`; needs network access to `speech.platform.bing.com` |
-| espeak-ng (optional offline voice) | not installed | `apt-get install -y espeak-ng` |
+| kokoro-onnx (only for narration) | not installed | installed automatically on first use (`pip install kokoro-onnx==0.6.1`); the model files (about 120 MB) are downloaded once from the kokoro-onnx GitHub release and checked by SHA-256 |
+| edge-tts (optional online voice) | not installed | `python3 -m pip install edge-tts`; needs `speech.platform.bing.com`, which often drops connections from cloud machines |
+| espeak-ng (optional robotic voice) | not installed | `apt-get install -y espeak-ng` |
 
 `cairosvg` is only needed to add new SVG icons or logos (`tools/make_masks.py`), not to render.
 

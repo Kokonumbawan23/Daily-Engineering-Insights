@@ -53,11 +53,15 @@ With a top-level `"voice"`, `make_video.py` reads every caption aloud with a fre
 uses that as the video's soundtrack. Without it the video is silent, as before.
 
 ```json
-"voice": "en-US-AndrewNeural",   // edge-tts voice; Indonesian: "id-ID-ArdiNeural" (m), "id-ID-GadisNeural" (f)
+"voice": "am_michael",           // Kokoro voice: am_michael, am_adam (m), af_heart, af_bella (f), bm_george (UK m)
 "voice_rate": "+0%",             // optional base speed, e.g. "+5%"
-"voice_engine": "edge",          // optional: "edge" (default) or "espeak" (offline, robotic)
-"voice_fallback": "none"         // optional: "espeak" = use espeak when edge can't be reached
+"voice_engine": "kokoro",        // optional: "kokoro" (default, offline neural), "edge" (online) or "espeak" (robotic)
+"voice_fallback": "none"         // optional: engine to use if the first one fails
 ```
+
+An English edge-tts name such as `"en-US-AndrewNeural"` still works: it is read with the default
+Kokoro voice. Other edge names (Indonesian `"id-ID-ArdiNeural"`, `"id-ID-GadisNeural"`) use
+edge-tts, which needs `speech.platform.bing.com`, and fall back to Kokoro (English) if it fails.
 
 Per caption, `"say"` replaces what is spoken while the screen still shows `"text"`, for words
 the voice gets wrong: `{"a": 0, "b": 4, "text": "SIGTERM arrives", "say": "sig term arrives"}`.
@@ -69,10 +73,12 @@ rendering and `narration-report.txt` names the caption and how many seconds are 
 With a voice, plan about **2.3 words per second** of caption time (a bit slower than silent
 captions), and leave a short pause at the end of each scene.
 
-The default engine is edge-tts: free, natural neural voices, no API key (`pip install edge-tts`),
-but it calls `speech.platform.bing.com`, so that host must be reachable, and it is an
-unofficial use of Microsoft's service. If it can't be reached, the video renders silent with a
-warning. `--silent` skips narration; `--voice`/`--engine` override the script.
+The default engine is Kokoro-82M (Apache-2.0) through `kokoro-onnx`: a natural neural voice that
+runs on the CPU, so no voice service has to be reachable while rendering. The first run installs
+`kokoro-onnx` and downloads the model (about 120 MB) from GitHub; it voices about 2 minutes of
+captions in about 2 minutes on 4 CPUs, and keeps the clips in `OUTDIR/narration.cache`, so a
+re-run after a fix only voices the captions that changed. If no voice can be made, the video
+renders silent with a warning. `--silent` skips narration; `--voice`/`--engine` override the script.
 Try a voice on its own: `python3 narrate.py script.json OUTDIR` (writes `narration.wav`).
 
 ## Parts

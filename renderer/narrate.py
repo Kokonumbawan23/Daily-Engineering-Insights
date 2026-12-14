@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Voice-over for an insight video: reads each caption aloud and lines it up with the video.
 
-  python3 narrate.py script.json OUTDIR [--voice NAME] [--engine edge|espeak] [--force]
+  python3 narrate.py script.json OUTDIR [--voice NAME] [--engine kokoro|edge|espeak] [--force]
 
 Writes OUTDIR/narration.wav (the whole soundtrack, same length as the video) and
 OUTDIR/narration-report.txt. make_video.py calls this for you when the script has a
@@ -16,32 +16,54 @@ How it fits the audio to the captions
   script can be fixed: shorten the text or make the scene longer. Clips are never cut.
 
 Engines
+  kokoro  (default) Kokoro-82M, an open neural voice (Apache-2.0) that runs on the CPU, so it
+          needs no voice service at render time. Natural English voices. Needs the
+          kokoro-onnx package (installed automatically if missing) and two model files
+          (about 120 MB, downloaded once from the kokoro-onnx GitHub release into
+          ~/.cache/insight-kit/kokoro, or $INSIGHT_VOICE_DIR). About 1x real time on 4 CPUs.
   edge    Microsoft Edge's online neural voices through the free `edge-tts` package
-          (pip install edge-tts). Natural, no API key, but needs network access to
-          speech.platform.bing.com, and it is an unofficial use of that service.
-  espeak  espeak-ng, fully offline, robotic. Useful for testing timing, or as a fallback.
+          (pip install edge-tts). Needs speech.platform.bing.com and is an unofficial use of
+          that service; it often drops connections from cloud machines, so it is not the default.
+          Used automatically for non-English edge voice names (e.g. id-ID-ArdiNeural).
+  espeak  espeak-ng, fully offline, robotic. Useful for testing timing.
 
 Script keys (all optional, top level)
-  "voice": "en-US-AndrewNeural"     edge voice name (Indonesian: id-ID-ArdiNeural, id-ID-GadisNeural)
-  "voice_rate": "+5%"               base speaking rate for edge
-  "voice_engine": "edge"            or "espeak"
-  "voice_fallback": "none"          "espeak" to use espeak when edge fails; "none" keeps the video silent
+  "voice": "am_michael"             kokoro voice (am_michael, am_adam, af_heart, bm_george, ...).
+                                    An English edge name such as "en-US-AndrewNeural" is mapped to
+                                    the default kokoro voice; other edge names use edge.
+  "voice_rate": "+5%"               base speaking rate
+  "voice_engine": "kokoro"          or "edge" or "espeak"
+  "voice_fallback": "kokoro"        engine to use when the first one fails ("none" = silent);
+                                    the default is kokoro for edge, none otherwise
 Per caption: "say": "..." replaces the text that is spoken (pronunciation fixes,
   e.g. "SIGTERM" -> "sig term"); the caption on screen still shows "text".
 """
 import asyncio
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import wave
 
 MAX_SPEEDUP = 1.3      # faster than this sounds rushed
 TAIL = 0.15            # seconds of silence kept between two clips
 MAX_LAG = 0.8          # how far speech may trail its caption before it counts as out of sync
 SR = 48000
-DEFAULT_VOICE = {"edge": "en-US-AndrewNeural", "espeak": "en-us"}
+DEFAULT_VOICE = {"kokoro": "am_michael", "edge": "en-US-AndrewNeural", "espeak": "en-us"}
+
+KOKORO_PKG = "kokoro-onnx==0.6.1"
+KOKORO_FILES = {  # file name -> (download URL, sha256)
+    "kokoro-v1.0.int8.onnx": (
+        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx",
+        "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"),
+    "voices-v1.0.bin": (
+        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+        "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"),
+}
+KOKORO_VOICE = re.compile(r"^[a-z]{2}_[a-z]+$")
 
 
 class Unavailable(RuntimeError):
@@ -81,6 +103,90 @@ def synth_edge(items, voice, rate):
     asyncio.run(run())
 
 
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def kokoro_files():
+    """Return the paths of the Kokoro model files, downloading and checking them once."""
+    d = os.environ.get("INSIGHT_VOICE_DIR") or os.path.join(os.path.expanduser("~"), ".cache", "insight-kit", "kokoro")
+    os.makedirs(d, exist_ok=True)
+    paths = []
+    for name, (url, sha) in KOKORO_FILES.items():
+        path = os.path.join(d, name)
+        if not (os.path.exists(path) and _sha256(path) == sha):
+            print(f"downloading voice model {name} (once)...", flush=True)
+            tmp = path + ".part"
+            subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", tmp, url], check=True, timeout=600)
+            got = _sha256(tmp)
+            if got != sha:
+                os.remove(tmp)
+                raise RuntimeError(f"{name} download doesn't match its checksum")
+            os.replace(tmp, path)
+        paths.append(path)
+    return paths
+
+
+def synth_kokoro(items, voice, rate, cache_dir=None):
+    """Write one WAV per (text, path). Clips are kept in cache_dir, so a re-run after a
+    script fix only voices the captions that changed."""
+    def key(text):
+        return hashlib.sha256(f"{voice}|{rate}|{text}".encode()).hexdigest()[:20]
+    todo = []
+    for text, path in items:
+        hit = cache_dir and os.path.join(cache_dir, key(text) + ".wav")
+        if hit and os.path.exists(hit):
+            shutil.copy(hit, path)
+        else:
+            todo.append((text, path))
+    if not todo:
+        return
+    try:
+        import kokoro_onnx  # noqa: F401
+    except ImportError:
+        print(f"installing {KOKORO_PKG} for the voice-over...", flush=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", KOKORO_PKG], check=True,
+                       stdout=subprocess.DEVNULL, timeout=600)
+    import numpy as np
+    from kokoro_onnx import Kokoro
+    model, voices = kokoro_files()
+    tts = Kokoro(model, voices)
+    if voice not in tts.get_voices():
+        raise RuntimeError(f"unknown kokoro voice {voice!r}")
+    m = re.fullmatch(r"\s*([+-]?\d+(?:\.\d+)?)\s*%\s*", rate or "+0%")
+    speed = max(0.5, min(2.0, 1 + float(m.group(1)) / 100)) if m else 1.0
+    lang = "en-gb" if voice[0] == "b" else "en-us"
+    for text, path in todo:
+        samples, sr = tts.create(text, voice=voice, speed=speed, lang=lang)
+        pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2")
+        if pcm.size == 0:
+            raise RuntimeError("kokoro returned no audio")
+        with wave.open(path, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(pcm.tobytes())
+        if cache_dir:
+            os.makedirs(cache_dir, exist_ok=True)
+            shutil.copy(path, os.path.join(cache_dir, key(text) + ".wav"))
+
+
+def pick_engine(content, voice, engine):
+    """Choose the engine and voice from the script and the command line."""
+    voice = voice or content.get("voice")
+    engine = engine or content.get("voice_engine")
+    if not engine:
+        # English edge names ("en-US-AndrewNeural") get the offline voice; other edge names need edge
+        engine = "edge" if voice and not KOKORO_VOICE.match(voice) and not voice.lower().startswith("en-") else "kokoro"
+    if engine == "kokoro" and (not voice or not KOKORO_VOICE.match(voice)):
+        voice = DEFAULT_VOICE["kokoro"]
+    return engine, voice or DEFAULT_VOICE[engine]
+
+
 def synth_espeak(items, voice):
     exe = shutil.which("espeak-ng") or shutil.which("espeak")
     if not exe:
@@ -108,8 +214,7 @@ def make(content, out, voice=None, engine=None, force=False):
 
     Returns (path, problems); path is None when captions don't fit and force is off.
     Raises Unavailable when the engine can't be used at all."""
-    engine = engine or content.get("voice_engine", "edge")
-    voice = voice or content.get("voice") or DEFAULT_VOICE[engine]
+    engine, voice = pick_engine(content, voice, engine)
     clips, total = plan(content)
     work = os.path.join(out, "narration.parts")
     os.makedirs(work, exist_ok=True)
@@ -120,16 +225,17 @@ def make(content, out, voice=None, engine=None, force=False):
     try:
         if engine == "edge":
             synth_edge(items, voice, content.get("voice_rate", "+0%"))
+        elif engine == "kokoro":
+            synth_kokoro(items, voice, content.get("voice_rate", "+0%"), os.path.join(out, "narration.cache"))
         else:
             synth_espeak(items, voice)
     except Exception as e:  # network blocked, package missing, ...
-        fb = content.get("voice_fallback", "none")
+        fb = content.get("voice_fallback", "kokoro" if engine == "edge" else "none")
         msg = f"{engine} failed: {type(e).__name__}: {str(e)[:160]}"
-        if engine == "edge" and fb == "espeak":
-            print(msg + " -> falling back to espeak")
-            path, probs = make({**content, "voice": None}, out, voice=DEFAULT_VOICE["espeak"], engine="espeak",
-                               force=force)
-            return path, probs
+        if fb in DEFAULT_VOICE and fb != engine:
+            print(msg + f" -> falling back to {fb}")
+            shutil.rmtree(work, ignore_errors=True)
+            return make({**content, "voice_fallback": "none"}, out, voice=DEFAULT_VOICE[fb], engine=fb, force=force)
         report.append(msg)
         _write_report(out, report)
         shutil.rmtree(work, ignore_errors=True)

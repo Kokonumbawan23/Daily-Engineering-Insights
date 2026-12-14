@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """One command for the daily insight video.
 
-  python3 make_video.py script.json OUTDIR [--force] [--check-only] [--voice NAME] [--engine edge|espeak] [--silent]
+  python3 make_video.py script.json OUTDIR [--force] [--check-only] [--voice NAME] [--engine kokoro|edge|espeak] [--silent]
 
 1. checks the setup (Pillow, ffmpeg, bundled fonts and icon masks)
 2. layout check: renders ~45 sample frames, reports overlapping text/objects
    (OUTDIR/check/layout-report.txt) and saves OUTDIR/check/contact-sheet.png
    to look at; stops here if it finds overlaps, unless --force
 3. narration (only when the script has "voice" or you pass --voice): reads every
-   caption aloud and checks that the speech fits the captions' timing
-   (OUTDIR/narration-report.txt); stops if it doesn't, unless --force. If the voice
-   engine can't be reached, it warns and the video stays silent. --silent skips it.
+   caption aloud with an offline neural voice (Kokoro, see narrate.py) and checks that
+   the speech fits the captions' timing (OUTDIR/narration-report.txt); stops if it
+   doesn't, unless --force. If no voice can be made, it warns and the video stays
+   silent. --silent skips it.
 4. renders OUTDIR/insight-<date>.mp4 (with the narration as its soundtrack) and
    OUTDIR/insight-<date>-poster.png, and copies the script to OUTDIR/script.json
 """

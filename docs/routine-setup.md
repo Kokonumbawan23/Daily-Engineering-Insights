@@ -18,9 +18,8 @@ The full prompt is `docs/routine-prompt.md`.
 In the routine's cloud environment:
 
 - Allow the site's host, `raw.githubusercontent.com` (for the kit), and package managers (so it
-  can install Pillow, ffmpeg and edge-tts).
-- For the voice-over, also allow `speech.platform.bing.com` (edge-tts). Without it the videos
-  still render, just silent.
+  can install Pillow, ffmpeg and kokoro-onnx). The voice-over runs offline with Kokoro; its model
+  is downloaded from a GitHub release, so no voice service host is needed.
 - Set `SITE_URL` and `PUBLISH_TOKEN` as environment variables, or add a network secret for the
   site host with header `Authorization: Bearer <token>` and leave `PUBLISH_TOKEN` unset.
   The token never goes in the prompt.
