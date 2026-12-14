@@ -12,7 +12,7 @@ posts/<slug>.json:
   - code: heading, mistake{title, lines[]}, better{title, lines[]}, optional note
   - checklist: heading, items[]
   - interview: heading, question, answer
-- exercise: {title, minutes, steps[]}
+- exercise: {title, minutes, steps[], project?}. project is optional: a starter project whose tests fail until the reader applies the fix (format in EXERCISE.md). Add it with exercise.py attach, which only adds it when its check passes; the site then shows a download, the files and the solution under "Try it today".
 - tags: optional list of topic names, e.g. ["Idempotency", "Kafka"]. The site lists them first, then adds topics it finds in the post's own words. Leave it out and nothing changes.
 
 The site groups posts by weekday theme, builds topic pages (/tags, /tag/<topic>), an archive (/archive) and search (/search?q=) from these files, so publishing needs nothing extra.

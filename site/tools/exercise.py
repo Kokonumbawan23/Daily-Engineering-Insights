@@ -17,6 +17,8 @@ Usage:
                                                       # -> exercise.json, and refresh index.json
   python3 exercise.py check exercises/<folder>        # or a bundle .json, or a post .json
   python3 exercise.py check-all exercises             # every folder listed in index.json
+  python3 exercise.py attach <folder> post.json       # check a folder, then put it in the post
+                                                      # as exercise.project (the daily routine)
 
 "check" copies the starter to a temporary folder and runs the bundle's "run" command twice:
 it must FAIL on the starter and PASS once the solution files are copied over it.
@@ -196,10 +198,43 @@ def check(target, timeout=900):
     return 0, "ok: the starter fails and the solution passes\n" + starter_fail
 
 
+def attach(folder, post_path):
+    """Check the exercise in folder; if it works, store it in the post as exercise.project.
+
+    The post is only changed when the check passes, so a broken or uncheckable exercise never
+    reaches the site: the post keeps its plain "Try it today" steps. Returns (exit_code, message).
+    """
+    if not os.path.isfile(os.path.join(folder, "exercise.meta.json")):
+        return 1, f"no exercise.meta.json in {folder}"
+    bundle = load_bundle(folder)
+    code, msg = check(folder)
+    if code != 0:
+        return code, msg + "\npost.json not changed: it keeps its plain exercise steps"
+    post = json.load(open(post_path, encoding="utf-8"))
+    ex = post.get("exercise") if isinstance(post.get("exercise"), dict) else {}
+    ex.setdefault("title", bundle["title"])
+    if bundle.get("minutes"):
+        ex.setdefault("minutes", bundle["minutes"])
+    ex.setdefault("steps", [])
+    bundle.setdefault("date", post.get("date"))
+    ex["project"] = bundle
+    post["exercise"] = ex
+    with open(post_path, "w", encoding="utf-8") as fh:
+        json.dump(post, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+    return 0, msg + f"\nadded to {post_path} as exercise.project ({len(bundle['files'])} starter files)"
+
+
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ("pack", "check", "check-all"):
+    if len(argv) < 2 or argv[0] not in ("pack", "check", "check-all", "attach"):
         sys.exit(__doc__)
     cmd, target = argv[0], argv[1]
+    if cmd == "attach":
+        if len(argv) != 3:
+            sys.exit(__doc__)
+        code, msg = attach(target, argv[2])
+        print(msg)
+        return code
     if cmd == "pack":
         pack(target)
         return 0

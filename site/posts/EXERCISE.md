@@ -46,6 +46,21 @@ It runs `run` on the starter (must fail) and on starter + solution (must pass).
 Exit 0 = fine, 1 = broken, 2 = couldn't run here (for example no Maven). The
 "Check exercises" GitHub Action runs it for every folder in `exercises/`.
 
+## From the daily routine
+
+The routine writes the project into a folder (`exercise.meta.json`, `starter/`, `solution/`),
+then runs:
+
+```bash
+python3 ./insight-kit/exercise.py attach ./exercise post.json
+```
+
+`attach` checks it the same way and, only when the starter fails and the solution passes,
+adds it to `post.json` as `exercise.project`. Exit 1 means the exercise is broken (fix it and
+try again); exit 2 means it couldn't be run there (no Java or Maven, or no network for the
+build). In both cases `post.json` is left as it was, so the post still publishes with its plain
+"Try it today" steps.
+
 ## Writing a good one
 
 - One idea, the post's fix. 15 to 30 minutes.

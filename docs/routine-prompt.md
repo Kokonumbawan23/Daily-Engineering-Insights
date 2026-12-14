@@ -6,6 +6,9 @@ comment into the routine. The routine's cloud environment needs:
                    "Authorization: Bearer <token>" for the site host instead)
   - allowed in the environment's network settings: the site host, raw.githubusercontent.com
     (renderer kit), plus package managers for Pillow, ffmpeg and kokoro-onnx (offline voice-over)
+    and Maven Central (the starter project's build)
+  - Java 21 and Maven, for the starter project check (the default cloud image has both); without
+    them the post simply goes out without a starter project
 See docs/routine-setup.md.
 -->
 
@@ -34,7 +37,7 @@ STEP 1 — Write the content (the same 8 parts as before):
 5. Code or design example: a short, realistic snippet (Java/Spring, SQL, TypeScript or config) showing a common mistake vs. the better approach.
 6. Mid-level checklist: 3–4 points of what I should be able to do or explain.
 7. Interview question: one question with a brief model answer.
-8. Try it today: one small hands-on exercise (15–30 min).
+8. Try it today: one small hands-on exercise (15–30 min). Plan it as a starter project with failing tests (STEP 2e) whenever the topic can be tested in a small project.
 
 STEP 2 — Make the video.
 Get the renderer kit from my GitHub repository:
@@ -58,6 +61,16 @@ c) Render with one command:
 d) Open ./out/check/contact-sheet.png and the poster PNG with Read and check them: no overlapping or clipped text, no line or packet running through a label, each scene's picture shows what its captions say, code readable. Fix and re-render if needed. Don't spend more than 3 render rounds; after that, use --force only if what's left is cosmetic.
 e) Publish to my private draft site (password-protected; this is not a public post):
    1. Write ./post.json in the format of ./insight-kit/SCHEMA.md, using ./insight-kit/example-post.json as the model. slug = <YYYY-MM-DD>-<short-topic-in-kebab-case>. It holds the full STEP 1 content. Same public-safe rule.
+   1b. Starter project for "Try it today" (aim for one every day; it takes about 10 minutes):
+      - Read ./insight-kit/EXERCISE.md. In ./exercise/ write exercise.meta.json (date, title, minutes, stack, run, expect, edit), starter/ and solution/.
+      - starter/ is a small Maven project: Java 21, JUnit 5, Spring Boot 4.x only when the topic needs Spring, an in-memory database (H2) instead of a real one, no Docker, no Testcontainers, no network calls. A README.md with the task in 3–5 lines and a hint. At most ~12 files.
+      - Its tests fail for the exact reason the post teaches, with a plain-words failure message. Make them deterministic (latches, fakes, small pools, short timeouts), not timing-based. Add one or two guard tests that pass before and after, so a careless fix (deleting the annotation, swallowing the error) still fails.
+      - solution/ holds only the files the fix changes; copied over the starter, every test passes.
+      - For a topic that can't be tested this way (for example Kubernetes, CI or Angular UI), write the closest piece that can be tested in Java (a config parser, a retry or timeout policy, a token check), or skip the starter project.
+      - Then run: python3 ./insight-kit/exercise.py attach ./exercise post.json
+        It checks the project (the starter must fail, the solution must pass) and only then adds it to post.json. Exit 1 = broken: read its output, fix, run again, at most 3 tries in all. Exit 2 = it can't run here (no Java or Maven, or Maven Central blocked): don't retry.
+      - Make post.json's exercise steps match the project (download the starter, run mvn test, fix the named file). If you skipped it or it never passed, keep the plain steps and add one line to the summary: "No starter project today: <reason in a few words>."
+      Public-safe rule applies to every file.
    2. Web copies:
       ffmpeg -y -i out/insight-<date>.mp4 -vf scale=720:-2 -c:v libx264 -crf 27 -preset slow -c:a aac -b:a 96k -movflags +faststart <slug>.mp4
       ffmpeg -y -i out/insight-<date>-poster.png -vf scale=540:-2 -q:v 4 <slug>.jpg

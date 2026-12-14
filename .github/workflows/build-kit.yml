@@ -8,6 +8,8 @@ on:
     paths:
       - "renderer/**"
       - "site/tools/publish.py"
+      - "site/tools/exercise.py"
+      - "site/posts/EXERCISE.md"
       - "site/tools/build_kit.sh"
       - "site/posts/SCHEMA.md"
       - "site/posts/2026-12-11-graceful-shutdown-kubernetes.json"
