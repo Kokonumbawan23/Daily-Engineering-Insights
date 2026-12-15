@@ -1,0 +1,16 @@
+{
+  "name": "insight-editor",
+  "private": true,
+  "description": "The code editor on exercise pages. Built into ../static/editor.js with: bun install && bun run build",
+  "scripts": {
+    "build": "bun build editor.ts --minify --target=browser --outfile=../static/editor.js"
+  },
+  "dependencies": {
+    "codemirror": "6.0.2",
+    "@codemirror/lang-java": "6.0.3",
+    "@codemirror/theme-one-dark": "6.1.3",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.36.0",
+    "@codemirror/commands": "^6.8.0"
+  }
+}

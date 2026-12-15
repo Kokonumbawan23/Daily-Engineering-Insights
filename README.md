@@ -13,6 +13,8 @@ The project has four parts:
 | `renderer/` | Python renderer that turns one JSON script into a 1080x1920 MP4 with animated isometric objects, product logos, captions and a poster PNG. No browser, GPU or network needed. |
 | `site/` | A small website (one Bun file) that lists the posts and plays the videos. Runs as a Railway Function with a Railway bucket for content. |
 | `exercises/` | A starter project per post whose tests fail until you apply the post's fix, with the solution kept apart. The site offers it as a zip under "Try it today". See `site/posts/EXERCISE.md`. |
+| `runner/` | A small private service that compiles a reader's edits to an exercise and runs its tests, so the site can offer a code editor with a Run button. See `runner/README.md`. |
+| `site/editor/` | The code editor used on exercise pages (CodeMirror), built into `site/static/editor.js` with `bun run build`. |
 | `docs/` | The prompt and setup for the daily routine that writes, renders and publishes a post every morning. |
 
 ## Render a video

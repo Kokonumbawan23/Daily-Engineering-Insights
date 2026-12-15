@@ -204,6 +204,35 @@ details p{margin-top:8px}
 .proj details.f{margin:2px 0 2px 14px}.proj details.f summary{font:400 14px/1.5 "JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;color:#d6d9de;padding:4px 0}
 .proj pre{background:#0d0f13;color:#e6e6e6;padding:12px 14px;border-radius:10px;overflow:auto;font-size:13px;line-height:1.5;max-height:460px;margin:6px 0 10px}
 .proj .sol>p{font-size:15px}
+.proj .alt{font-size:15px;color:#b8bcc4}
+.ide{margin:14px 0 18px}
+.ide-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:-1px}
+.ide-tabs button{font:600 14px/1.2 "JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;color:#b8bcc4;background:#1b1e24;border:1px solid #2c313b;border-bottom:0;border-radius:10px 10px 0 0;padding:9px 12px;min-height:40px;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.ide-tabs button[aria-selected=true]{color:#fff;background:#0d0f13;border-color:#3a404c}
+.ide-tabs .tag{font:700 10px/1 Inter,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#0d0f13;background:#7fd8b8;border-radius:99px;padding:3px 6px}
+.ide-tabs .tag.ro{background:#3a404c;color:#d6d9de}
+.ide-file{border:1px solid #3a404c;border-radius:0 10px 10px 10px;overflow:hidden;background:#0d0f13}
+.ide-file textarea{display:block;width:100%;height:420px;resize:vertical;background:#0d0f13;color:#e6e6e6;border:0;padding:12px 14px;font:13.5px/1.55 "JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;tab-size:4;white-space:pre}
+.ide-file textarea[hidden]{display:none}
+.ide-file .cm .cm-editor{height:420px;border-radius:0}
+.ide-actions{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:14px 0 4px}
+.ide-actions .btn{font:700 16px/1 Inter,system-ui,sans-serif;background:#7fd8b8;color:#0d0f13;border:0;border-radius:10px;padding:12px 18px;min-height:44px;cursor:pointer}
+.ide-actions .btn:hover{background:#a5e6cf}.ide-actions .btn:disabled{opacity:.6;cursor:progress}
+.ide-reset{font:600 15px/1 Inter,system-ui,sans-serif;background:none;border:1px solid #4a505c;color:#d6d9de;border-radius:10px;padding:11px 14px;min-height:44px;cursor:pointer}
+.ide-status{color:#b8bcc4;font-size:15px}
+.ide-out{margin-top:8px}
+.ide-sum{font-size:17px;color:#fff;margin:10px 0 8px}.ide-sum span{color:#b8bcc4}.ide-sum.win b{color:#7fd8b8}.ide-sum.bad{color:#ffb4a9;font-weight:700}
+.ide-bar{height:8px;border-radius:99px;background:#3a2a2a;overflow:hidden;margin-bottom:12px}.ide-bar i{display:block;height:100%;background:#7fd8b8}
+.ide-tests{list-style:none;margin:0;padding:0}
+.ide-tests li{border-top:1px solid #2c313b;padding:8px 0;color:#e6e6e6;font-size:15px}
+.ide-tests li>span:not(.mk),.ide-tests summary span:not(.mk){vertical-align:middle}
+.ide-tests .mk{display:inline-flex;width:22px;height:22px;border-radius:99px;align-items:center;justify-content:center;font-weight:800;font-size:13px;margin-right:10px;vertical-align:middle}
+.ide-tests .ok .mk{background:#7fd8b8;color:#0d0f13}.ide-tests .bad .mk{background:#ffb4a9;color:#3a0b06}
+.proj .ide-tests summary{color:#fff;font-weight:400;padding:0}
+.ide-tests pre,.ide-pre,.ide-log pre{white-space:pre-wrap;word-break:break-word;background:#0d0f13;color:#f1d2cd;border-radius:10px;padding:10px 12px;font-size:13px;margin:8px 0 2px}
+.ide-log pre{color:#b8bcc4;max-height:260px}
+.ide-err{color:#ffd59a}
+@media(max-width:600px){.ide-file textarea,.ide-file .cm .cm-editor{height:320px}.ide-tabs button{padding:8px 10px}}
 /* lists */
 .feature{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:34px;margin:0 0 44px}
 .feature .thumb{grid-row:1/span 3}.feature .fhead{align-self:end;padding-top:40px}.feature .lede,.feature .go{grid-column:2}.feature .go{margin:0}
@@ -391,7 +420,7 @@ async function postPage(slug: string) {
 <div class="grid"><aside class="side" aria-label="Video">${video}</aside><div class="body">${sections.map((x: any, i: number) => section(x, i, total, slug)).join("\n")}
 ${ex ? `<section class="sec" id="s${total}" data-title="Try it today"><div class="try"><span class="step">${total}/${total}</span><h2>Try it today</h2><p class="min">${esc(ex.title)} · about ${esc(ex.minutes)} minutes</p>${(ex.steps ?? []).length ? `<ol>${ex.steps.map((s: string) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}${proj ? projectHtml(slug, proj) : ""}</div></section>` : ""}
 </div></div>${more}`;
-  return page(p.title, body, "", POST_JS);
+  return page(p.title, body, "", POST_JS + (proj && runnable(proj.b) ? IDE_JS : ""));
 }
 
 // ---- Hands-on exercises ----
@@ -402,6 +431,33 @@ ${ex ? `<section class="sec" id="s${total}" data-title="Try it today"><div class
 const EXERCISE_REPO = env.EXERCISE_REPO ?? "kokonumbawan23/daily-engineering-insights";
 const EXERCISE_BASE = (env.EXERCISE_BASE ?? `https://raw.githubusercontent.com/${EXERCISE_REPO}/main/exercises`).replace(/\/$/, "");
 const EXERCISE_DIR = env.EXERCISE_DIR; // local folder instead of GitHub, for previews
+// Online runner (optional): when RUNNER_URL and RUNNER_TOKEN are set, Maven exercises get a code
+// editor and a "Run the tests" button. The site passes the reader's edits, with the trusted bundle,
+// to the runner service over Railway's private network (see runner/README.md). Unset: no editor.
+const RUNNER_URL = (env.RUNNER_URL ?? "").replace(/\/$/, "");
+const RUNNER_TOKEN = env.RUNNER_TOKEN ?? "";
+// The editor script (CodeMirror, built from site/editor into site/static/editor.js), fetched once
+// from the repository like the fonts, or read from STATIC_DIR for local previews.
+const STATIC_BASE = env.STATIC_BASE ?? `https://raw.githubusercontent.com/${env.EXERCISE_REPO ?? "kokonumbawan23/daily-engineering-insights"}/main/site/static/`;
+const STATIC_DIR = env.STATIC_DIR;
+const STATIC_FILES: Record<string, string> = { "editor.js": "text/javascript; charset=utf-8" };
+const staticCache = new Map<string, Promise<{ raw: Uint8Array; gz: Uint8Array } | null>>();
+function staticAsset(name: string) {
+  if (!staticCache.has(name)) {
+    const load = STATIC_DIR
+      ? Bun.file(`${STATIC_DIR}/${name}`).arrayBuffer()
+      : fetch(STATIC_BASE + name, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.arrayBuffer() : null));
+    const p = load
+      .then((b) => (b ? { raw: new Uint8Array(b), gz: Bun.gzipSync(new Uint8Array(b)) } : null))
+      .catch(() => null)
+      .then((x) => {
+        if (!x) staticCache.delete(name);
+        return x;
+      });
+    staticCache.set(name, p);
+  }
+  return staticCache.get(name)!;
+}
 const EX_PATH = /^(?!\/)(?!.*\.\.)[A-Za-z0-9._@+-]+(\/[A-Za-z0-9._@+-]+)*$/;
 type Bundle = { title: string; minutes?: number; stack?: string; run: string; expect?: string; edit?: string[]; files: Record<string, string>; solution: Record<string, string> };
 type Exercise = { b: Bundle; name: string; folder?: string };
@@ -501,14 +557,101 @@ async function exerciseZip(slug: string, kind: string): Promise<Response | null>
   });
 }
 
+function runnable(b: Bundle): boolean {
+  const edit = b.edit ?? [];
+  return !!RUNNER_URL && RUNNER_TOKEN.length >= 24 && "pom.xml" in b.files && edit.length > 0 && edit.every((f) => f in b.files);
+}
+
+function sameOrigin(req: Request, url: URL): boolean {
+  const origin = req.headers.get("origin") ?? req.headers.get("referer") ?? "";
+  try {
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host;
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+// Each reader may run the tests 10 times in 5 minutes; the whole site 40 times a minute.
+const runHits = new Map<string, number[]>();
+function allowRun(ip: string): boolean {
+  const now = Date.now();
+  const recent = (k: string, ms: number) => (runHits.get(k) ?? []).filter((t) => now - t < ms);
+  const mine = recent(ip, 300_000), all = recent("*", 60_000);
+  if (mine.length >= 10 || all.length >= 40) return false;
+  runHits.set(ip, [...mine, now]);
+  runHits.set("*", [...all, now]);
+  if (runHits.size > 5000) for (const [k, v] of runHits) if (!v.some((t) => now - t < 300_000)) runHits.delete(k);
+  return true;
+}
+
+async function runExercise(req: Request, url: URL, slug: string): Promise<Response> {
+  const fail = (status: number, error: string) => Response.json({ phase: "error", error }, { status, headers: { "cache-control": "no-store" } });
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (!sameOrigin(req, url)) return fail(403, "Bad origin");
+  if (!/^[a-z0-9-]{3,120}$/.test(slug)) return fail(404, "Not found");
+  const p = await readJson(`posts/${slug}.json`);
+  const ex = p && (await exerciseFor(p));
+  if (!ex || !runnable(ex.b)) return fail(404, "This exercise can't run online.");
+  if (Number(req.headers.get("content-length") ?? 0) > 200_000) return fail(413, "Your code is too long to run here.");
+  let files: Record<string, string>;
+  try {
+    files = (await req.json())?.files;
+  } catch {
+    return fail(400, "The request didn't arrive whole. Try again.");
+  }
+  const edit = new Set(ex.b.edit ?? []);
+  if (!files || typeof files !== "object" || !Object.keys(files).length) return fail(400, "Nothing to run.");
+  for (const [f, t] of Object.entries(files)) {
+    if (!edit.has(f) || typeof t !== "string" || t.length > 60_000) return fail(400, `${f} can't be changed in this exercise.`);
+  }
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "local";
+  if (!allowRun(ip)) return fail(429, "You've run the tests a lot in the last few minutes. Wait a minute, then try again.");
+  try {
+    const r = await fetch(`${RUNNER_URL}/run`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${RUNNER_TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({ bundle: ex.b, files }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (r.status === 429) return fail(503, "The runner is busy with someone else's tests. Try again in a few seconds.");
+    if (!r.ok && r.status !== 500) {
+      console.error("runner", r.status, (await r.text()).slice(0, 300));
+      return fail(502, "The runner couldn't take this run. Try again in a moment.");
+    }
+    return Response.json(await r.json(), { headers: { "cache-control": "no-store" } });
+  } catch (e) {
+    console.error("runner unreachable", String(e));
+    return fail(502, "The runner isn't available right now. You can still download the starter and run it on your machine.");
+  }
+}
+
 function filesHtml(files: Record<string, string>, open = false): string {
   return fileOrder(Object.keys(files))
     .map((f) => `<details class="f"${open ? " open" : ""}><summary>${esc(f)}</summary><pre tabindex="0">${esc(files[f])}</pre></details>`)
     .join("");
 }
 
+// The in-page editor: the files the reader may change, then the tests (read-only), as tabs.
+// Plain text areas first; site/static/editor.js upgrades them to CodeMirror when it loads.
+function ideHtml(slug: string, b: Bundle): string {
+  const edit = b.edit ?? [];
+  const tests = fileOrder(Object.keys(b.files)).filter((f) => f.startsWith("src/test/") && f.endsWith(".java") && !edit.includes(f));
+  const list = [...edit.map((f) => [f, true] as const), ...tests.map((f) => [f, false] as const)];
+  const tabs = list
+    .map(([f, ed], i) => `<button type="button" role="tab" id="ide-t${i}" aria-controls="ide-f${i}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${esc(f.split("/").pop())}<span class="tag${ed ? "" : " ro"}">${ed ? "edit" : "read-only"}</span></button>`)
+    .join("");
+  const panes = list
+    .map(([f, ed], i) => `<div class="ide-file" id="ide-f${i}" role="tabpanel" aria-labelledby="ide-t${i}" data-path="${esc(f)}" data-edit="${ed ? 1 : 0}"${i ? " hidden" : ""}><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="${esc(f.split("/").pop())}${ed ? "" : " (read-only)"}"${ed ? "" : " readonly"}>${esc(b.files[f])}</textarea></div>`)
+    .join("");
+  return `<div class="ide" data-slug="${esc(slug)}"><div class="ide-tabs" role="tablist" aria-label="Files">${tabs}</div>${panes}
+<div class="ide-actions"><button type="button" class="btn ide-run">Run the tests</button><button type="button" class="ide-reset">Reset my changes</button><span class="ide-status" role="status"></span></div>
+<div class="ide-out"></div></div>`;
+}
+
 function projectHtml(slug: string, ex: Exercise): string {
   const b = ex.b;
+  if (runnable(b)) return projectRunHtml(slug, ex);
   const edit = (b.edit ?? []).map((f) => `<code>${esc(f.split("/").pop())}</code>`).join(", ");
   const meta = [b.minutes ? `about ${esc(b.minutes)} minutes` : "", b.stack ? esc(b.stack) : ""].filter(Boolean).join(" · ");
   const gh = ex.folder ? ` <a href="https://github.com/${esc(EXERCISE_REPO)}/tree/main/exercises/${esc(ex.folder)}/starter">View it on GitHub</a>` : "";
@@ -520,6 +663,61 @@ function projectHtml(slug: string, ex: Exercise): string {
 <details><summary>Browse the ${nFiles} files</summary>${filesHtml(b.files)}</details>
 <details class="sol"><summary>Show the solution</summary><p>Give it a real try first: the failing tests are the lesson. The solution changes ${Object.keys(b.solution).length === 1 ? "one file" : `${Object.keys(b.solution).length} files`}. <a href="/x/${esc(slug)}/solved.zip" download>Download the solved project</a></p>${filesHtml(b.solution, true)}</details></div>`;
 }
+
+function projectRunHtml(slug: string, ex: Exercise): string {
+  const b = ex.b;
+  const edit = (b.edit ?? []).map((f) => `<code>${esc(f.split("/").pop())}</code>`).join(", ");
+  const meta = [b.minutes ? `about ${esc(b.minutes)} minutes` : "", b.stack ? esc(b.stack) : ""].filter(Boolean).join(" · ");
+  const gh = ex.folder ? ` <a href="https://github.com/${esc(EXERCISE_REPO)}/tree/main/exercises/${esc(ex.folder)}/starter">View it on GitHub</a>` : "";
+  const nFiles = Object.keys(b.files).length;
+  return `<div class="proj"><h3>${esc(b.title)}</h3>${meta ? `<p class="pmeta">${meta}</p>` : ""}
+<p>Change ${edit} below and run the tests right here, nothing to install.${b.expect ? ` <b>${esc(b.expect)}.</b>` : ""} The tests are read-only.</p>
+${ideHtml(slug, b)}
+<p class="alt">Prefer your own IDE? <a href="/x/${esc(slug)}/starter.zip" download>Download the starter (.zip)</a> and run <code>${esc(b.run)}</code>.${gh}</p>
+<details><summary>Browse all ${nFiles} files</summary>${filesHtml(b.files)}</details>
+<details class="sol"><summary>Show the solution</summary><p>Give it a real try first: the failing tests are the lesson. The solution changes ${Object.keys(b.solution).length === 1 ? "one file" : `${Object.keys(b.solution).length} files`}. <a href="/x/${esc(slug)}/solved.zip" download>Download the solved project</a></p>${filesHtml(b.solution, true)}</details></div>`;
+}
+
+const IDE_JS = `(()=>{const ide=document.querySelector('.ide');if(!ide)return;
+const slug=ide.dataset.slug,panes=[...ide.querySelectorAll('.ide-file')],tabs=[...ide.querySelectorAll('[role=tab]')];
+const runBtn=ide.querySelector('.ide-run'),resetBtn=ide.querySelector('.ide-reset'),status=ide.querySelector('.ide-status'),out=ide.querySelector('.ide-out');
+const key=p=>'insight-ex:'+slug+':'+p,h={};
+const store=(p,v)=>{try{localStorage.setItem(key(p),v)}catch(e){}};
+panes.forEach(f=>{const ta=f.querySelector('textarea'),p=f.dataset.path,ed=f.dataset.edit==='1';
+ let saved=null;try{saved=ed?localStorage.getItem(key(p)):null}catch(e){}
+ if(saved!=null)ta.value=saved;
+ h[p]={ed,orig:ta.defaultValue,get:()=>ta.value,set:v=>{ta.value=v}};
+ if(ed){ta.addEventListener('input',()=>store(p,ta.value));
+  ta.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();ta.setRangeText('    ',ta.selectionStart,ta.selectionEnd,'end');store(p,ta.value)}})}});
+function pick(t,focus){tabs.forEach(x=>{const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;document.getElementById(x.getAttribute('aria-controls')).hidden=!on});if(focus)t.focus()}
+tabs.forEach((t,i)=>{t.addEventListener('click',()=>pick(t));t.addEventListener('keydown',e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){e.preventDefault();pick(tabs[(i+d+tabs.length)%tabs.length],true)}})});
+function upgrade(){const E=window.InsightEditor;if(!E)return;panes.forEach(f=>{const ta=f.querySelector('textarea'),p=f.dataset.path,ed=h[p].ed;
+ const box=document.createElement('div');box.className='cm';f.insertBefore(box,ta);ta.hidden=true;
+ const x=E.create(box,{doc:ta.value,readOnly:!ed,label:p.split('/').pop()+(ed?'':' (read-only)'),onChange:v=>{ta.value=v;if(ed)store(p,v)}});
+ h[p].get=x.get;h[p].set=v=>{x.set(v);ta.value=v}});ide.classList.add('rich')}
+if(window.InsightEditor)upgrade();else{addEventListener('insight-editor-ready',upgrade,{once:true});const s=document.createElement('script');s.src='/static/editor.js';s.async=true;document.head.appendChild(s)}
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+resetBtn.addEventListener('click',()=>{if(!confirm('Put the starter code back? Your changes will be lost.'))return;Object.entries(h).forEach(([p,x])=>{if(x.ed){x.set(x.orig);try{localStorage.removeItem(key(p))}catch(e){}}});out.replaceChildren();status.textContent='Back to the starter code.'});
+function show(j,code){out.replaceChildren();
+ if(j.phase==='test'){const n=j.tests.length,ok=j.passed,all=n>0&&ok===n&&!j.failed;
+  const head=el('div','ide-sum'+(all?' win':''));head.append(el('b',null,all?'All '+n+' tests pass.':ok+' of '+n+' tests pass.'),el('span',null,all?' Nice work. Compare with the solution below.':' Open a failing test to see why.'));
+  const bar=el('div','ide-bar');const fill=el('i');fill.style.width=(n?Math.round(100*ok/n):0)+'%';bar.append(fill);out.append(head,bar);
+  if(j.error)out.append(el('p','ide-err',j.error));
+  const ul=el('ul','ide-tests');j.tests.forEach(t=>{const li=el('li',t.status==='passed'?'ok':'bad');const mark=el('span','mk',t.status==='passed'?'✓':'✗');mark.setAttribute('aria-label',t.status);
+   if(t.status==='passed'||!t.message){li.append(mark,el('span',null,t.name))}else{const d=el('details');const s=el('summary');s.append(mark,el('span',null,t.name));d.append(s,el('pre',null,t.message));li.append(d)}ul.append(li)});out.append(ul);
+  (j.broken||[]).forEach(b=>out.append(el('pre','ide-pre',b.name+': '+b.message)));
+  if(j.log){const d=el('details','ide-log');d.append(el('summary',null,'Output'),el('pre',null,j.log));out.append(d)}
+  status.textContent=all?'All tests pass':ok+' of '+n+' pass';}
+ else if(j.phase==='compile'){out.append(el('div','ide-sum bad',"It doesn't compile yet."),el('pre','ide-pre',j.errors||''));status.textContent='Compile error'}
+ else if(j.phase==='check'){out.append(el('div','ide-sum bad',"The online runner can't run this code."),el('p',null,'It only allows what the exercise needs: no files, network, processes or reflection. This is about the online runner, not your solution. The same code may run fine on your machine.'),el('pre','ide-pre',j.errors||''));status.textContent='Not allowed here'}
+ else{out.append(el('p','ide-err',j.error||'Something went wrong. Try again.'));status.textContent=''}}
+runBtn.addEventListener('click',async()=>{const files={};Object.entries(h).forEach(([p,x])=>{if(x.ed)files[p]=x.get()});
+ runBtn.disabled=true;const t0=Date.now();status.textContent='Compiling and running the tests…';const tick=setInterval(()=>{status.textContent='Compiling and running the tests… '+Math.round((Date.now()-t0)/1000)+'s'},1000);
+ try{const r=await fetch('/x/'+encodeURIComponent(slug)+'/run',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({files})});
+  let j;try{j=await r.json()}catch(e){j={phase:'error',error:'The runner sent back something unexpected. Try again.'}}show(j,r.status)}
+ catch(e){show({phase:'error',error:"Couldn't reach the site. Check your connection and try again."})}
+ finally{clearInterval(tick);runBtn.disabled=false}});
+})();`;
 
 // ---- Library: themes, tags, search, archive ----
 // Everything here is derived from the post files the publisher already uploads, so the
@@ -1012,13 +1210,7 @@ ${msg}
 async function handleUploadForm(req: Request, url: URL): Promise<Response> {
   if (req.method === "GET") return html(uploadForm());
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  const origin = req.headers.get("origin") ?? req.headers.get("referer") ?? "";
-  try {
-    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host;
-    if (new URL(origin).host !== host) return new Response("Bad origin", { status: 403 });
-  } catch {
-    return new Response("Bad origin", { status: 403 });
-  }
+  if (!sameOrigin(req, url)) return new Response("Bad origin", { status: 403 });
   const fail = (m: string) => html(uploadForm(`<div class="skip">${esc(m)}</div>`), 400);
   let form: FormData;
   try {
@@ -1090,12 +1282,23 @@ Bun.serve({
     if (!authorized(req))
       return new Response("Private draft", { status: 401, headers: { "www-authenticate": 'Basic realm="insight-draft", charset="UTF-8"' } });
     if (url.pathname === "/upload") return handleUploadForm(req, url);
+    const rm = url.pathname.match(/^\/x\/([^/]+)\/run$/);
+    if (rm) return runExercise(req, url, rm[1]);
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (CONTENT_DIR && url.pathname.startsWith("/local/media/")) {
       const name = url.pathname.slice("/local/media/".length);
       if (!/^[a-z0-9-]+\.(mp4|jpe?g|png)$/.test(name)) return new Response("Not found", { status: 404 });
       const f = Bun.file(`${CONTENT_DIR}/media/${name}`);
       return (await f.exists()) ? new Response(f) : new Response("Not found", { status: 404 });
+    }
+    const sm = url.pathname.match(/^\/static\/([a-z0-9.-]+)$/);
+    if (sm && STATIC_FILES[sm[1]]) {
+      const a = await staticAsset(sm[1]);
+      if (!a) return new Response("Not found", { status: 404 });
+      const gz = (req.headers.get("accept-encoding") ?? "").includes("gzip");
+      return new Response(gz ? a.gz : a.raw, {
+        headers: { "content-type": STATIC_FILES[sm[1]], "cache-control": "private, max-age=86400", vary: "accept-encoding", ...(gz ? { "content-encoding": "gzip" } : {}) },
+      });
     }
     if (url.pathname.startsWith("/seed/")) {
       const b = SEED_MEDIA[url.pathname.slice(6)];
