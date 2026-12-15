@@ -177,11 +177,17 @@ def prepare(bundle: dict) -> Path:
             cp.append(str(d / f"junit-platform-launcher-{ver}.jar"))
             (d / "cp.txt").write_text(os.pathsep.join(cp))
             (d / "harness").mkdir()
+            # The SQL guard plugs into Spring Boot; a plain Java exercise gets only the test launcher.
+            # (H2's own allowedClasses limit and the sandbox still apply to both.)
+            spring = any(re.match(r"spring-boot-autoconfigure-[\d.]+.*\.jar$", Path(p).name) for p in cp)
+            srcs = [p for p in (HERE / "harness").glob("*.java") if spring or p.name != "RunnerSqlGuard.java"]
             r = subprocess.run(["javac", "-proc:none", "-d", str(d / "harness"), "-cp", os.pathsep.join(cp)]
-                               + [str(p) for p in (HERE / "harness").glob("*.java")], capture_output=True, text=True, timeout=120)
+                               + [str(p) for p in srcs], capture_output=True, text=True, timeout=120)
             if r.returncode != 0:
                 raise RuntimeError("harness didn't compile:\n" + r.stdout + r.stderr)
-            shutil.copytree(HERE / "harness" / "META-INF", d / "harness" / "META-INF")
+            if spring:
+                shutil.copytree(HERE / "harness" / "META-INF", d / "harness" / "META-INF")
+            log("prepared", key[:12], {"spring": spring, "jars": len(cp)})
             # Everything here must be readable by the sandbox user.
             for p in [d, CACHE / "m2"]:
                 subprocess.run(["chmod", "-R", "a+rX", str(p)], check=False)
