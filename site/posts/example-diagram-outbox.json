@@ -1,0 +1,137 @@
+{
+ "slug": "2026-12-15-transactional-outbox",
+ "date": "2026-12-15",
+ "weekday": "Tuesday",
+ "theme": "System design & architecture",
+ "title": "The transactional outbox: never lose an event after a payment",
+ "highlight": "transactional outbox",
+ "lede": "Saving a payment and publishing its event are two writes to two systems. If the app crashes between them, the wallet is debited and nobody downstream ever hears about it.",
+ "minutes": 5,
+ "sections": [
+  {
+   "kind": "text",
+   "heading": "How it works",
+   "paragraphs": [
+    "Instead of publishing straight to the broker, the service writes the event as a row in an outbox table, inside the same database transaction as the payment and the wallet debit.",
+    "A separate relay reads pending outbox rows, publishes them, and marks each one published only after the broker acknowledges it. If the relay crashes after publishing but before marking, the event goes out again.",
+    "So delivery is at least once, and consumers keep the event ids they have handled so a repeat changes nothing."
+   ],
+   "flow": [
+    {
+     "label": "BEGIN: save payment + debit wallet + insert outbox row",
+     "tone": "ink"
+    },
+    {
+     "label": "COMMIT (all or nothing)",
+     "tone": "ink"
+    },
+    {
+     "label": "Relay: publish pending rows, wait for ack",
+     "tone": "amber"
+    },
+    {
+     "label": "Mark published; consumers dedupe by event id",
+     "tone": "ink"
+    }
+   ],
+   "diagram": {
+    "nodes": [
+     {
+      "id": "app",
+      "label": "Payment service",
+      "logo": "springboot"
+     },
+     {
+      "id": "db",
+      "label": "Database",
+      "kind": "db",
+      "logo": "postgresql",
+      "items": [
+       "payment",
+       "wallet",
+       "outbox"
+      ]
+     },
+     {
+      "id": "relay",
+      "label": "Outbox relay",
+      "icon": "refresh",
+      "tone": "amber"
+     },
+     {
+      "id": "broker",
+      "label": "Message broker",
+      "kind": "queue",
+      "logo": "apachekafka"
+     },
+     {
+      "id": "consumer",
+      "label": "Consumer",
+      "icon": "server",
+      "tone": "accent",
+      "items": [
+       "seen event ids"
+      ]
+     }
+    ],
+    "steps": [
+     {
+      "from": "app",
+      "to": "db",
+      "text": "BEGIN: save payment, debit wallet, insert outbox row"
+     },
+     {
+      "from": "db",
+      "text": "COMMIT: all three rows land, or none do"
+     },
+     {
+      "from": "db",
+      "to": "relay",
+      "text": "Relay picks up pending outbox rows",
+      "tone": "amber"
+     },
+     {
+      "from": "relay",
+      "to": "broker",
+      "text": "Publish each event and wait for the ack",
+      "tone": "amber"
+     },
+     {
+      "from": "relay",
+      "to": "db",
+      "text": "Mark the row published",
+      "tone": "amber",
+      "dashed": true
+     },
+     {
+      "from": "broker",
+      "to": "consumer",
+      "text": "Deliver at least once, so a repeat can happen",
+      "tone": "accent"
+     },
+     {
+      "from": "consumer",
+      "text": "Skip event ids it has already handled",
+      "tone": "accent"
+     }
+    ],
+    "groups": [
+     {
+      "label": "one transaction",
+      "nodes": [
+       "app",
+       "db"
+      ]
+     }
+    ]
+   },
+   "equation": [
+    "at-least-once",
+    "+",
+    "idempotent consumer",
+    "=",
+    "effectively once"
+   ]
+  }
+ ]
+}

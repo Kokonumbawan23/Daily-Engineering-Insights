@@ -160,6 +160,19 @@ video,.vposter{width:100%;aspect-ratio:9/16;border-radius:18px;background:#000;d
 .flow span{border-radius:10px;padding:6px 12px;font-size:14px;font-weight:600}
 .flow i{font-style:normal;color:var(--muted)}
 .t-ink{background:var(--ink);color:#fff}.t-amber{background:var(--ambersoft);color:var(--amber)}.t-red{background:var(--redsoft);color:var(--red)}.t-accent,.t-green{background:var(--soft);color:var(--accent)}
+/* picture diagrams (diagramHtml): a row on wide screens, a column on phones */
+.dg{margin:18px 0 4px}
+.dg-pic{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 8px 6px}
+.dg-svg{display:block;width:100%;height:auto}.dg-tall{display:none;max-width:420px;margin:0 auto}
+@media (max-width:620px){.dg-wide{display:none}.dg-tall{display:block}.dg-pic{padding:8px 4px 4px}}
+@media (prefers-reduced-motion:reduce){.dg-dot{display:none}}
+.dg figcaption{font-size:14px;color:var(--muted);margin:8px 2px 0}
+.dg-steps{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-auto-flow:column;grid-template-columns:1fr 1fr;grid-template-rows:repeat(var(--rows,4),auto);gap:2px 22px}
+@media (max-width:620px){.dg-steps{grid-auto-flow:row;grid-template-columns:1fr;grid-template-rows:none}}
+.dg-steps li{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.4;padding:5px 0;break-inside:avoid;page-break-inside:avoid}
+.dg-steps .n{flex:none;width:24px;height:24px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:1;margin-top:-1px}
+.dg-steps .n.t-ink{background:var(--ink);color:#fff}.dg-steps .n.t-amber{background:#a86400;color:#fff}.dg-steps .n.t-red{background:var(--red);color:#fff}.dg-steps .n.t-accent,.dg-steps .n.t-green{background:var(--accent);color:#fff}
+.dg-steps b{font-weight:600;display:block}.dg-steps small{display:block;font-size:13px;color:var(--muted);margin-top:1px}
 .eq{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-weight:600}
 .eq span{background:var(--soft);color:var(--accent);border-radius:8px;padding:4px 10px}.eq span.op{background:none;color:var(--muted)}
 table.map{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
@@ -308,14 +321,342 @@ function codeLines(lines: string[]) {
     .join("\n");
 }
 
+// ---------------------------------------------------------------------------------------------
+// Picture diagrams. A text section may carry "diagram": the things in the flow (nodes, drawn as
+// the videos' isometric objects with an icon or product logo) and the numbered steps between
+// them. The site draws it as inline SVG in two layouts, a row for wide screens and a column for
+// phones, with the steps written out underneath. Format: "diagram" in site/posts/SCHEMA.md.
+// Icons and logos come from site/static/diagram-icons.json (built from the renderer's assets),
+// fetched once like the fonts; without it the objects are drawn plain.
+const DIAGRAM_ICONS_URL =
+  env.DIAGRAM_ICONS_URL ?? "https://raw.githubusercontent.com/kokonumbawan23/daily-engineering-insights/main/site/static/diagram-icons.json";
+type DgGlyphs = { icons: Record<string, string>; logos: Record<string, { d: string; hex: string; title: string }> };
+let dgGlyphs: Promise<DgGlyphs> | null = null;
+let dgGlyphsAt = 0;
+function diagramGlyphs(): Promise<DgGlyphs> {
+  const empty: DgGlyphs = { icons: {}, logos: {} };
+  if (!dgGlyphs || (Date.now() - dgGlyphsAt > 600_000 && dgGlyphs)) {
+    dgGlyphsAt = Date.now();
+    const local = CONTENT_DIR ? Bun.file(`${CONTENT_DIR}/diagram-icons.json`) : null;
+    dgGlyphs = (async () => {
+      try {
+        if (local && (await local.exists())) return await local.json();
+        const r = await fetch(DIAGRAM_ICONS_URL, { signal: AbortSignal.timeout(5000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return (await r.json()) as DgGlyphs;
+      } catch (e) {
+        console.error("diagram icons unavailable", String(e));
+        dgGlyphsAt = Date.now() - 540_000; // try again in about a minute
+        return empty;
+      }
+    })();
+  }
+  return dgGlyphs;
+}
+
+type DgNode = { id: string; label: string; icon?: string; logo?: string; kind?: string; tone?: string; items?: string[] };
+type DgStep = { from: string; to?: string; text: string; tone?: string; dashed?: boolean };
+type DgGroup = { label: string; nodes: string[] };
+type Pt = [number, number];
+
+const DG_TONE: Record<string, { top: string; glyph: string }> = {
+  ink: { top: "#2b2f37", glyph: "#ffffff" },
+  accent: { top: "#3e9f83", glyph: "#ffffff" },
+  green: { top: "#3e9f83", glyph: "#ffffff" },
+  amber: { top: "#e3a13f", glyph: "#ffffff" },
+  red: { top: "#d4554b", glyph: "#ffffff" },
+  white: { top: "#ffffff", glyph: "#16181d" },
+};
+const DG_STEP: Record<string, string> = { ink: "#16181d", accent: "#0f6e5c", green: "#0f6e5c", amber: "#a86400", red: "#b3261e" };
+
+function dgShade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k));
+  return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+const dgF = (n: number) => Math.round(n * 10) / 10;
+const dgPts = (ps: Pt[]) => ps.map((p) => `${dgF(p[0])},${dgF(p[1])}`).join(" ");
+
+// Rough text width for Inter at a weight of 600, enough to wrap short labels.
+const dgWidth = (t: string, size: number) => [...t].reduce((w, ch) => w + (/[il.,:;'|!]/.test(ch) ? 0.3 : /[mwMW@]/.test(ch) ? 0.85 : /[A-Z0-9]/.test(ch) ? 0.66 : ch === " " ? 0.28 : 0.56), 0) * size;
+function dgWrap(t: string, max: number, size: number, lines = 2): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (const w of String(t).split(/\s+/)) {
+    const next = cur ? cur + " " + w : w;
+    if (dgWidth(next, size) <= max || !cur) cur = next;
+    else {
+      out.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) out.push(cur);
+  if (out.length > lines) {
+    const kept = out.slice(0, lines);
+    kept[lines - 1] = kept[lines - 1].replace(/\s*\S*$/, "") + "…";
+    return kept;
+  }
+  return out;
+}
+
+// One isometric object. (cx, cy) is the centre of its top face; s is the footprint width.
+function dgObject(n: DgNode, cx: number, cy: number, s: number, g: DgGlyphs): string {
+  const logo = n.logo ? g.logos[n.logo] : undefined;
+  const icon = n.icon ? g.icons[n.icon] : undefined;
+  const tone = n.tone ?? (logo && !icon ? "brand" : n.kind === "db" ? "white" : "ink");
+  const top = tone === "brand" ? logo?.hex ?? "#2b2f37" : (DG_TONE[tone] ?? DG_TONE.ink).top;
+  const glyphColor = tone === "brand" ? "#ffffff" : tone === "white" ? logo?.hex ?? "#16181d" : (DG_TONE[tone] ?? DG_TONE.ink).glyph;
+  const w = s, h = s / 2;
+  const kind = n.kind ?? "box";
+  const glyph = (gx: number, gy: number, gw: number, scale = 0.74) => {
+    // Maps a 24x24 icon square onto an isometric face centred at (gx, gy).
+    const a = gw / 2 / 24, b = gw / 4 / 24;
+    const m = `matrix(${dgF(a * 1000) / 1000} ${-dgF(b * 1000) / 1000} ${dgF(a * 1000) / 1000} ${dgF(b * 1000) / 1000} ${dgF(gx - gw / 2)} ${dgF(gy)})`;
+    const inner = `translate(12 12) scale(${scale}) translate(-12 -12)`;
+    if (icon) return `<g transform="${m}"><g transform="${inner}" fill="none" stroke="${glyphColor}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${icon}</g></g>`;
+    if (logo) return `<g transform="${m}"><g transform="${inner}"><path d="${logo.d}" fill="${glyphColor}"/></g></g>`;
+    return "";
+  };
+  const shadow = (dy: number, rx = w * 0.56) => `<ellipse cx="${dgF(cx)}" cy="${dgF(cy + dy)}" rx="${dgF(rx)}" ry="${dgF(rx / 2.2)}" fill="#16181d" opacity=".07"/>`;
+  const box = (x: number, y: number, bw: number, d: number, color: string) => {
+    const bh = bw / 2;
+    return `<polygon points="${dgPts([[x - bw / 2, y], [x, y + bh / 2], [x, y + bh / 2 + d], [x - bw / 2, y + d]])}" fill="${dgShade(color === "#ffffff" ? "#eceae4" : color, 0.84)}"/>` +
+      `<polygon points="${dgPts([[x, y + bh / 2], [x + bw / 2, y], [x + bw / 2, y + d], [x, y + bh / 2 + d]])}" fill="${dgShade(color === "#ffffff" ? "#eceae4" : color, 0.7)}"/>` +
+      `<polygon points="${dgPts([[x, y - bh / 2], [x + bw / 2, y], [x, y + bh / 2], [x - bw / 2, y]])}" fill="${color}" stroke="${color === "#ffffff" ? "#d9d4c8" : "none"}" stroke-width="1"/>`;
+  };
+  if (kind === "db") {
+    const rx = w * 0.42, ry = rx / 2, d = s * 0.5;
+    const side = dgShade(top === "#ffffff" ? "#eceae4" : top, 0.78);
+    const band = (y: number) => `<path d="M${dgF(cx - rx)} ${dgF(y)} A${dgF(rx)} ${dgF(ry)} 0 0 0 ${dgF(cx + rx)} ${dgF(y)}" fill="none" stroke="${top === "#ffffff" ? "#c9c3b6" : dgShade(top, 0.6)}" stroke-width="1.4"/>`;
+    return `${shadow(d + ry * 0.4, rx * 1.05)}<path d="M${dgF(cx - rx)} ${dgF(cy)} V${dgF(cy + d)} A${dgF(rx)} ${dgF(ry)} 0 0 0 ${dgF(cx + rx)} ${dgF(cy + d)} V${dgF(cy)} Z" fill="${side}"/>${band(cy + d / 3)}${band(cy + (2 * d) / 3)}` +
+      `<ellipse cx="${dgF(cx)}" cy="${dgF(cy)}" rx="${dgF(rx)}" ry="${dgF(ry)}" fill="${top}" stroke="${top === "#ffffff" ? "#d9d4c8" : "none"}"/>${glyph(cx, cy, rx * 2, 0.7)}`;
+  }
+  if (kind === "queue") {
+    // A low slab with messages lined up on it, newest in the accent colour.
+    const d = s * 0.16, slab = box(cx, cy + s * 0.18, w * 1.05, d, top);
+    const step = w * 0.17, cube = w * 0.24;
+    let msgs = "";
+    for (let i = 0; i < 3; i++) {
+      const mx = cx - step * (1 - i) * 1.0 + 0, my = cy + s * 0.18 - (1 - i) * step * 0.5 - cube * 0.18;
+      msgs += box(mx, my - cube * 0.2, cube, cube * 0.42, i === 2 ? "#3e9f83" : "#ffffff");
+    }
+    const badge = logo
+      ? `<circle cx="${dgF(cx - w * 0.44)}" cy="${dgF(cy - s * 0.12)}" r="${dgF(s * 0.17)}" fill="#ffffff" stroke="#d9d4c8"/><g transform="translate(${dgF(cx - w * 0.44 - s * 0.11)} ${dgF(cy - s * 0.12 - s * 0.11)}) scale(${dgF((s * 0.22) / 24 * 100) / 100})"><path d="${logo.d}" fill="${logo.hex}"/></g>`
+      : "";
+    return `${shadow(s * 0.42, w * 0.66)}${slab}${msgs}${badge}`;
+  }
+  if (kind === "phone") {
+    const pw = w * 0.7, d = s * 0.1;
+    return `${shadow(s * 0.32, w * 0.5)}${box(cx, cy + s * 0.12, pw, d, top)}${glyph(cx, cy + s * 0.12, pw, 0.5)}`;
+  }
+  // box: a block with the icon or logo on its top face, like the videos' servers and pods
+  const d = s * 0.38;
+  return `${shadow(d + h * 0.12)}${box(cx, cy, w, d, top)}${glyph(cx, cy, w)}`;
+}
+
+// An arrowhead whose tip is at "tip", pointing away from "from".
+function dgHead(tip: Pt, from: Pt, color: string): string {
+  const dx = tip[0] - from[0], dy = tip[1] - from[1], len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len, L = 10, W2 = 5.5;
+  const bx = tip[0] - ux * L, by = tip[1] - uy * L;
+  return `<polygon points="${dgPts([tip, [bx - uy * W2, by + ux * W2], [bx + uy * W2, by - ux * W2]])}" fill="${color}"/>`;
+}
+
+function dgBadge(x: number, y: number, n: number, color: string, extra = ""): string {
+  return `<g class="dg-badge"${extra}><circle cx="${dgF(x)}" cy="${dgF(y)}" r="11" fill="${color}" stroke="#f6f3ec" stroke-width="2.5"/><text x="${dgF(x)}" y="${dgF(y + 4.3)}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">${n}</text></g>`;
+}
+
+// Moving dots, one per step in turn, so the order reads at a glance. Hidden with reduced motion.
+function dgMotion(pathD: string, k: number, total: number, color: string): string {
+  const slot = 1.4, T = total * slot + 1.2;
+  const a = (k * slot) / T, b = (k * slot + slot * 0.85) / T;
+  const kt = `0;${dgF(a * 1000) / 1000};${dgF(b * 1000) / 1000};1`;
+  return `<circle class="dg-dot" r="5" fill="${color}" opacity="0"><animateMotion dur="${dgF(T)}s" repeatCount="indefinite" path="${pathD}" keyPoints="0;0;1;1" keyTimes="${kt}" calcMode="linear"/><animate attributeName="opacity" dur="${dgF(T)}s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;${dgF(a * 1000) / 1000};${dgF(Math.min(a + 0.01, b) * 1000) / 1000};${dgF(Math.max(b - 0.01, a) * 1000) / 1000};${dgF(b * 1000) / 1000};1"/></circle>`;
+}
+
+function dgLayout(d: { nodes: DgNode[]; steps: DgStep[]; groups?: DgGroup[] }, g: DgGlyphs, wide: boolean): string {
+  const nodes = d.nodes, steps = d.steps, n = nodes.length;
+  const idx = new Map(nodes.map((x, i) => [x.id, i]));
+  const S = wide ? 62 : 58; // object footprint
+  const W = wide ? Math.max(540, Math.min(760, n * 140)) : 340;
+  const pos: Pt[] = [];
+  const parts: string[] = [];
+  const labels: string[] = [];
+  const rows: { top: number; bottom: number }[] = [];
+  let H = 0;
+  const arcTop = steps.some((s) => s.to && Math.abs((idx.get(s.to) ?? 0) - (idx.get(s.from) ?? 0)) > 1);
+  if (wide) {
+    const cw = (W - 24) / n;
+    const oy = 50 + (arcTop ? 30 : 0) + ((d.groups ?? []).length ? 14 : 0);
+    let maxBottom = 0;
+    nodes.forEach((nd, i) => {
+      const cx = 12 + cw * (i + 0.5);
+      pos.push([cx, oy]);
+      let y = oy + S * 0.62 + 22;
+      for (const line of dgWrap(nd.label, cw - 8, 15.5)) {
+        labels.push(`<text x="${dgF(cx)}" y="${dgF(y)}" text-anchor="middle" font-size="15.5" font-weight="700" fill="#16181d">${esc(line)}</text>`);
+        y += 19;
+      }
+      for (const it of nd.items ?? []) {
+        const tw = Math.min(cw - 14, dgWidth(it, 12.5) + 22);
+        labels.push(`<rect x="${dgF(cx - tw / 2)}" y="${dgF(y - 8)}" width="${dgF(tw)}" height="21" rx="6" fill="#ffffff" stroke="#ded9ce"/><text x="${dgF(cx)}" y="${dgF(y + 6.5)}" text-anchor="middle" font-size="12.5" font-weight="600" fill="#555a64">${esc(dgWrap(it, tw - 12, 12.5, 1)[0])}</text>`);
+        y += 25;
+      }
+      rows.push({ top: oy - S * 0.5, bottom: y - 6 });
+      maxBottom = Math.max(maxBottom, y);
+    });
+    H = maxBottom + 10;
+  } else {
+    const ox = 74;
+    let y = (d.groups ?? []).some((gr) => gr.nodes.includes(nodes[0]?.id)) ? 34 : 22;
+    nodes.forEach((nd, i) => {
+      const lines = dgWrap(nd.label, W - 152, 15);
+      const items = nd.items ?? [];
+      const textH = lines.length * 19 + items.length * 25;
+      const objH = S * 0.95;
+      const rowH = Math.max(objH, textH + 4);
+      const cy = y + S * 0.32 + Math.max(0, (rowH - objH) / 2) * 0.4;
+      pos.push([ox, cy]);
+      let ty = y + Math.max(0, (rowH - textH) / 2) + 14;
+      for (const line of lines) {
+        labels.push(`<text x="140" y="${dgF(ty)}" font-size="15" font-weight="700" fill="#16181d">${esc(line)}</text>`);
+        ty += 19;
+      }
+      ty += 2;
+      for (const it of items) {
+        const tw = Math.min(W - 152, dgWidth(it, 12) + 22);
+        labels.push(`<rect x="140" y="${dgF(ty - 13)}" width="${dgF(tw)}" height="21" rx="6" fill="#ffffff" stroke="#ded9ce"/><text x="151" y="${dgF(ty + 1.5)}" font-size="12" font-weight="600" fill="#555a64">${esc(dgWrap(it, tw - 12, 12, 1)[0])}</text>`);
+        ty += 25;
+      }
+      rows.push({ top: y - 6, bottom: y + rowH + 4 });
+      y += rowH + 56;
+    });
+    H = y - 40;
+  }
+
+  // Groups: a dashed frame behind the nodes they name, e.g. "one database transaction".
+  for (const gr of d.groups ?? []) {
+    const ids = gr.nodes.map((id) => idx.get(id)).filter((v): v is number => v !== undefined).sort((a, b) => a - b);
+    if (!ids.length) continue;
+    const lo = ids[0], hi = ids[ids.length - 1];
+    let x0: number, x1: number, y0: number, y1: number;
+    if (wide) {
+      const cw = (W - 24) / n;
+      x0 = 12 + cw * lo + 4; x1 = 12 + cw * (hi + 1) - 4;
+      y0 = Math.min(...ids.map((i) => rows[i].top)) - 18; y1 = Math.max(...ids.map((i) => rows[i].bottom)) + 8;
+    } else {
+      x0 = 6; x1 = W - 6;
+      y0 = rows[lo].top - 10; y1 = rows[hi].bottom + 2;
+    }
+    const lw = dgWidth(gr.label, 11.5) + 18;
+    parts.push(`<rect x="${dgF(x0)}" y="${dgF(y0)}" width="${dgF(x1 - x0)}" height="${dgF(y1 - y0)}" rx="14" fill="#0f6e5c" fill-opacity=".05" stroke="#0f6e5c" stroke-opacity=".55" stroke-dasharray="5 5" stroke-width="1.5"/>` +
+      `<rect x="${dgF(x0 + 12)}" y="${dgF(y0 - 10)}" width="${dgF(lw)}" height="20" rx="10" fill="#dcefe9"/><text x="${dgF(x0 + 12 + lw / 2)}" y="${dgF(y0 + 4)}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f6e5c">${esc(gr.label)}</text>`);
+  }
+
+  // Steps. Steps between the same two neighbours sit side by side; longer hops arc around.
+  const pairCount = new Map<string, number>(), pairSeen = new Map<string, number>();
+  const keyOf = (s: DgStep) => {
+    const a = idx.get(s.from), b = s.to ? idx.get(s.to) : undefined;
+    return b === undefined || a === undefined ? "" : `${Math.min(a, b)}-${Math.max(a, b)}`;
+  };
+  for (const s of steps) {
+    const k = keyOf(s);
+    if (k) pairCount.set(k, (pairCount.get(k) ?? 0) + 1);
+  }
+  const selfSeen = new Map<number, number>();
+  const edges: string[] = [], badges: string[] = [], dots: string[] = [];
+  const half = S / 2;
+  steps.forEach((s, k) => {
+    const color = DG_STEP[s.tone ?? "ink"] ?? DG_STEP.ink;
+    const a = idx.get(s.from);
+    if (a === undefined) return;
+    const b = s.to ? idx.get(s.to) : undefined;
+    if (b === undefined || b === a) {
+      // happens inside one node: a badge on its shoulder
+      const seen = selfSeen.get(a) ?? 0;
+      selfSeen.set(a, seen + 1);
+      const [x, y] = pos[a];
+      const bx = wide ? x + half + 4 : x + half + 16, by = wide ? y - S * 0.42 + seen * 25 : y + S * 0.12 + seen * 25;
+      badges.push(dgBadge(bx, by, k + 1, color, ` style="--d:${k}"`));
+      const pulse = `M${dgF(bx)} ${dgF(by)} l0.01 0`;
+      dots.push(dgMotion(pulse, k, steps.length, color).replace('r="5"', 'r="15"').replace("<circle ", '<circle fill-opacity=".25" '));
+      return;
+    }
+    const key = keyOf(s), cnt = pairCount.get(key) ?? 1, seen = pairSeen.get(key) ?? 0;
+    pairSeen.set(key, seen + 1);
+    const off = (seen - (cnt - 1) / 2) * (wide ? 24 : 22);
+    const [ax, ay] = pos[a], [bx2, by2] = pos[b];
+    let dPath: string, mid: Pt, tip: Pt, from: Pt;
+    if (Math.abs(b - a) === 1) {
+      if (wide) {
+        const dir = Math.sign(bx2 - ax), y = ay + S * 0.14 + off;
+        const x0 = ax + dir * (half + 8), x1 = bx2 - dir * (half + 10);
+        dPath = `M${dgF(x0)} ${dgF(y)} L${dgF(x1 - dir * 8)} ${dgF(y)}`;
+        mid = [(x0 + x1) / 2, y];
+        tip = [x1, y];
+        from = [x0, y];
+      } else {
+        const dir = Math.sign(by2 - ay), x = ax + off;
+        const y0 = ay + dir * (dir > 0 ? S * 0.74 : S * 0.32), y1 = by2 - dir * (dir > 0 ? S * 0.4 : S * 0.84);
+        dPath = `M${dgF(x)} ${dgF(y0)} L${dgF(x)} ${dgF(y1 - dir * 8)}`;
+        mid = [x, (y0 + y1) / 2];
+        tip = [x, y1];
+        from = [x, y0];
+      }
+    } else if (wide) {
+      const lift = 30 + 6 * Math.abs(b - a) + seen * 12;
+      const y0 = ay - S * 0.36, y1 = by2 - S * 0.36, top = Math.min(y0, y1) - lift;
+      dPath = `M${dgF(ax)} ${dgF(y0)} C${dgF(ax)} ${dgF(top)} ${dgF(bx2)} ${dgF(top)} ${dgF(bx2)} ${dgF(y1 - 14)}`;
+      mid = [(ax + bx2) / 2, top + lift * 0.25];
+      tip = [bx2, y1 - 6];
+      from = [bx2, y1 - 20];
+    } else {
+      const side = 22 - seen * 8;
+      const x0 = ax - half - 2, x1 = bx2 - half - 2;
+      dPath = `M${dgF(x0)} ${dgF(ay)} C${dgF(side)} ${dgF(ay)} ${dgF(side)} ${dgF(by2)} ${dgF(x1 - 14)} ${dgF(by2)}`;
+      mid = [side + 9, (ay + by2) / 2];
+      tip = [x1 - 4, by2];
+      from = [x1 - 20, by2];
+    }
+    edges.push(`<path d="${dPath}" fill="none" stroke="${color}" stroke-width="2.2"${s.dashed ? ' stroke-dasharray="6 5"' : ""} />${dgHead(tip, from, color)}`);
+    badges.push(dgBadge(mid[0], mid[1], k + 1, color));
+    dots.push(dgMotion(dPath, k, steps.length, color));
+  });
+
+  const objects = nodes.map((nd, i) => dgObject(nd, pos[i][0], pos[i][1], S, g)).join("");
+  return `<svg class="dg-svg ${wide ? "dg-wide" : "dg-tall"}" viewBox="0 0 ${W} ${dgF(H)}" role="img" aria-hidden="true" focusable="false" font-family="Inter,system-ui,sans-serif">${parts.join("")}${edges.join("")}${objects}${labels.join("")}${dots.join("")}${badges.join("")}</svg>`;
+}
+
+// The whole figure: both layouts (CSS shows one) and the steps as a numbered list.
+function diagramHtml(d: any, g: DgGlyphs): string {
+  if (!d || !Array.isArray(d.nodes) || !Array.isArray(d.steps) || !d.nodes.length) return "";
+  const nodes: DgNode[] = d.nodes.slice(0, 6).filter((x: any) => x && x.id && x.label);
+  const ids = new Set(nodes.map((x) => x.id));
+  const steps: DgStep[] = d.steps.filter((s: any) => s && s.text && ids.has(s.from) && (!s.to || ids.has(s.to))).slice(0, 9);
+  const dd = { nodes, steps, groups: (d.groups ?? []).filter((x: any) => x && x.label && Array.isArray(x.nodes)) };
+  const name = (id?: string) => nodes.find((x) => x.id === id)?.label ?? "";
+  const summary = `Diagram: ${nodes.map((x) => x.label).join(", ")}.`;
+  const list = steps
+    .map((s, i) => {
+      const tone = DG_STEP[s.tone ?? "ink"] ? s.tone ?? "ink" : "ink";
+      const who = s.to && s.to !== s.from ? `${esc(name(s.from))} → ${esc(name(s.to))}` : esc(name(s.from));
+      return `<li><span class="n t-${esc(tone)}" aria-hidden="true">${i + 1}</span><span><b>${esc(s.text)}</b><small>${who}</small></span></li>`;
+    })
+    .join("");
+  return `<figure class="dg"><div class="dg-pic" role="img" aria-label="${esc(summary)}">${dgLayout(dd, g, true)}${dgLayout(dd, g, false)}</div>${
+    d.caption ? `<figcaption>${esc(d.caption)}</figcaption>` : ""
+  }<ol class="dg-steps" style="--rows:${Math.ceil(steps.length / 2)}">${list}</ol></figure>`;
+}
+// ---------------------------------------------------------------------------------------------
+
 // Each section is one step of the post, like a slide of the video: "2/8" over its heading.
-function section(s: any, i: number, total: number, slug: string): string {
+function section(s: any, i: number, total: number, slug: string, glyphs?: DgGlyphs): string {
   const head = (h: string) => `<span class="step">${i + 1}/${total}</span><h2>${esc(h)}</h2>`;
   const open = `<section class="sec" id="s${i + 1}" data-title="${esc(s.heading)}">`;
   switch (s.kind) {
     case "text":
       return `${open}${head(s.heading)}${(s.paragraphs ?? []).map((p: string) => `<p>${esc(p)}</p>`).join("")}
-${s.flow ? `<div class="flow">${s.flow.map((f: any) => `<span class="t-${esc(f.tone)}">${esc(f.label)}</span>`).join('<i aria-hidden="true">→</i>')}</div>` : ""}
+${s.diagram && glyphs ? diagramHtml(s.diagram, glyphs) : s.flow ? `<div class="flow">${s.flow.map((f: any) => `<span class="t-${esc(f.tone)}">${esc(f.label)}</span>`).join('<i aria-hidden="true">→</i>')}</div>` : ""}
 ${s.equation ? `<div class="eq">${s.equation.map((t: string) => `<span class="${/^[+≤=<>-]$/.test(t) ? "op" : ""}">${esc(t)}</span>`).join("")}</div>` : ""}</section>`;
     case "analogy":
       return `${open}${head(s.heading)}<p>${esc(s.story)}</p><table class="map"><tbody>${(s.mapping ?? [])
@@ -371,6 +712,7 @@ async function postPage(slug: string) {
       ? `<img class="vposter" alt="" src="/seed/${esc(posterKey)}"><p class="cap">The video for this post isn't uploaded yet.</p>`
       : `<div class="novideo">The video for this post isn't uploaded yet.</div>`;
   const proj = await exerciseFor(p);
+  const glyphs = (p.sections ?? []).some((x: any) => x?.diagram) ? await diagramGlyphs() : undefined;
   const ex = p.exercise ?? (proj ? { title: proj.b.title, minutes: proj.b.minutes, steps: [] } : null);
   const { me, related, prev, next } = await relatedTo(slug);
   const ti = me?.themeInfo ?? themeOf(p);
@@ -388,7 +730,7 @@ async function postPage(slug: string) {
     : "";
   const body = `${rail}<p class="kicker ${ti.tone}"><span class="dot"></span>${esc(fmtDate(p.date))}${p.minutes ? ` · ${esc(p.minutes)} min read` : ""}</p>
 <h1>${titleHtml(p.title, p.highlight)}</h1><p class="lede">${esc(p.lede)}</p>${chips}
-<div class="grid"><aside class="side" aria-label="Video">${video}</aside><div class="body">${sections.map((x: any, i: number) => section(x, i, total, slug)).join("\n")}
+<div class="grid"><aside class="side" aria-label="Video">${video}</aside><div class="body">${sections.map((x: any, i: number) => section(x, i, total, slug, glyphs)).join("\n")}
 ${ex ? `<section class="sec" id="s${total}" data-title="Try it today"><div class="try"><span class="step">${total}/${total}</span><h2>Try it today</h2><p class="min">${esc(ex.title)} · about ${esc(ex.minutes)} minutes</p>${(ex.steps ?? []).length ? `<ol>${ex.steps.map((s: string) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}${proj ? projectHtml(slug, proj) : ""}</div></section>` : ""}
 </div></div>${more}`;
   return page(p.title, body, "", POST_JS);
