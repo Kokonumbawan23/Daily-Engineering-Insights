@@ -35,6 +35,10 @@ read aloud by [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), an open neu
 runs on the CPU, lined up with their timing, and become the video's soundtrack. No voice service
 or API key is needed: the first run installs `kokoro-onnx` from PyPI and downloads the model
 (about 120 MB, from GitHub) into `~/.cache/insight-kit/kokoro`.
+**ElevenLabs voice (optional):** add `"voice_engine": "elevenlabs"` and run with `SITE_URL` set.
+The renderer sends each caption to the site's `/admin/tts` (with the publish token), and the site
+calls ElevenLabs with `ELEVENLABS_API_KEY` from its Railway variables, so the key never leaves
+Railway. If it fails, the run falls back to Kokoro.
 Details: "Narration" in `renderer/SCRIPT-FORMAT.md`.
 A 2-minute video takes about a minute on 4 CPUs, plus about 2 minutes for the voice-over.
 
@@ -48,6 +52,8 @@ The script format (scenes, stage objects, flows, tokens, captions, code panels) 
 3. Set the variables listed in `site/.env.example` on the function. Point the `BUCKET_*`
    variables at the bucket with Railway variable references, choose a `SITE_USER` /
    `SITE_PASSWORD`, and generate a random `PUBLISH_TOKEN` of 24+ characters.
+   For the ElevenLabs voice-over also set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`
+   (check with `GET /admin/tts` and the publish token: `{"ok": true, ...}`; the key is never shown).
 4. Add a domain. The site stays private (basic auth and `noindex`) until `SITE_PUBLIC=true`.
 
 Health check: `/healthz`. Local preview without a bucket:

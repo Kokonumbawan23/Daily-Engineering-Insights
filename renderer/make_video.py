@@ -10,7 +10,7 @@
    heading and captions never talk about (a shop drawn for a bank analogy) is reported in the
    same file; stops here if it finds either, unless --force
 3. narration (only when the script has "voice" or you pass --voice): reads every
-   caption aloud with an offline neural voice (Kokoro, see narrate.py) and checks that
+   caption aloud (Kokoro offline, or ElevenLabs through the site; see narrate.py) and checks that
    the speech fits the captions' timing (OUTDIR/narration-report.txt); stops if it
    doesn't, unless --force. If no voice can be made, it warns and the video stays
    silent. --silent skips it.

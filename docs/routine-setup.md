@@ -20,6 +20,9 @@ In the routine's cloud environment:
 - Allow the site's host, `raw.githubusercontent.com` (for the kit), and package managers (so it
   can install Pillow, ffmpeg and kokoro-onnx). The voice-over runs offline with Kokoro; its model
   is downloaded from a GitHub release, so no voice service host is needed.
+- ElevenLabs voice-over: no extra host or key here. The key is a Railway variable on the site
+  (`ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`); the renderer reaches it through the site's
+  `/admin/tts` with the same publish token. Kokoro stays installed as the fallback voice.
 - Set `SITE_URL` and `PUBLISH_TOKEN` as environment variables, or add a network secret for the
   site host with header `Authorization: Bearer <token>` and leave `PUBLISH_TOKEN` unset.
   The token never goes in the prompt.

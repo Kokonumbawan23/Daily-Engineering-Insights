@@ -988,6 +988,56 @@ async function upload(req: Request, key: string): Promise<Response> {
   return Response.json({ ok: true, key, bytes: body.byteLength });
 }
 
+// Voice-over: POST /admin/tts with the publish token. The renderer sends one caption at a time and
+// gets MP3 back. The ElevenLabs key stays in this service's variables, so render machines never
+// hold it and don't need to reach api.elevenlabs.io themselves.
+const ELEVENLABS_API_KEY = env.ELEVENLABS_API_KEY ?? "";
+const ELEVENLABS_VOICE_ID = env.ELEVENLABS_VOICE_ID ?? "";
+const ELEVENLABS_MODEL_ID = env.ELEVENLABS_MODEL_ID ?? "eleven_multilingual_v2";
+const publisher = (req: Request) => {
+  const h = req.headers.get("authorization") ?? "";
+  return PUBLISH_TOKEN.length >= 24 && h.startsWith("Bearer ") && timingSafeEqual(sha(h.slice(7)), sha(PUBLISH_TOKEN));
+};
+async function tts(req: Request): Promise<Response> {
+  if (!publisher(req)) return new Response("Unauthorized", { status: 401 });
+  const ready = ELEVENLABS_API_KEY.length > 0 && ELEVENLABS_VOICE_ID.length > 0;
+  // GET: is the voice-over set up? (never returns the key)
+  if (req.method === "GET")
+    return Response.json({ ok: ready, key_set: ELEVENLABS_API_KEY.length > 0, voice_id: ELEVENLABS_VOICE_ID || null, model_id: ELEVENLABS_MODEL_ID });
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (!ELEVENLABS_API_KEY) return Response.json({ ok: false, error: "ELEVENLABS_API_KEY is not set on the site" }, { status: 503 });
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ ok: false, error: "body must be JSON" }, { status: 400 });
+  }
+  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  if (!text || text.length > 1000) return Response.json({ ok: false, error: "text must be 1 to 1000 characters" }, { status: 400 });
+  const voice = typeof body.voice_id === "string" && body.voice_id ? body.voice_id : ELEVENLABS_VOICE_ID;
+  const model = typeof body.model_id === "string" && body.model_id ? body.model_id : ELEVENLABS_MODEL_ID;
+  if (!/^[A-Za-z0-9]{8,40}$/.test(voice)) return Response.json({ ok: false, error: "no voice: set ELEVENLABS_VOICE_ID or send voice_id" }, { status: 400 });
+  if (!/^[a-z0-9_]{3,60}$/.test(model)) return Response.json({ ok: false, error: "bad model_id" }, { status: 400 });
+  let r: Response;
+  try {
+    r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+      method: "POST",
+      headers: { "xi-api-key": ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
+      body: JSON.stringify({ text, model_id: model }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (e) {
+    console.error("elevenlabs unreachable", String(e));
+    return Response.json({ ok: false, error: "ElevenLabs unreachable" }, { status: 502 });
+  }
+  if (!r.ok) {
+    const detail = (await r.text()).slice(0, 300);
+    console.error("elevenlabs error", r.status, detail);
+    return Response.json({ ok: false, error: `ElevenLabs answered ${r.status}`, detail }, { status: 502 });
+  }
+  return new Response(await r.arrayBuffer(), { headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
+}
+
 // Upload page: a signed-in visitor (basic auth) posts the day's post JSON, video and poster.
 async function store(key: string, body: ArrayBuffer | Uint8Array | string, type: string) {
   if (CONTENT_DIR) await Bun.write(`${CONTENT_DIR}/${key}`, body);
@@ -1087,6 +1137,7 @@ Bun.serve({
     // Publishing: PUT /admin/upload/<key> with "Authorization: Bearer <PUBLISH_TOKEN>".
     // Only posts/*.json and media/*.mp4|jpg keys are accepted.
     if (url.pathname.startsWith("/admin/upload/")) return upload(req, url.pathname.slice("/admin/upload/".length));
+    if (url.pathname === "/admin/tts") return tts(req);
     if (!authorized(req))
       return new Response("Private draft", { status: 401, headers: { "www-authenticate": 'Basic realm="insight-draft", charset="UTF-8"' } });
     if (url.pathname === "/upload") return handleUploadForm(req, url);
@@ -1121,5 +1172,7 @@ Bun.serve({
   },
 });
 console.log("insight site listening", { local: !!CONTENT_DIR, public: PUBLIC });
+if (!ELEVENLABS_API_KEY || !ELEVENLABS_VOICE_ID)
+  console.warn("voice-over: ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID must both be set for /admin/tts; until then renders fall back to the offline Kokoro voice", { key_set: !!ELEVENLABS_API_KEY, voice_set: !!ELEVENLABS_VOICE_ID });
 // Bucket probe at boot, so the logs show whether storage works.
 if (s3) s3.file("posts/index.json").exists().then((ok) => console.log("bucket ok", { index: ok }), (e) => console.error("bucket probe failed", String(e)));

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Voice-over for an insight video: reads each caption aloud and lines it up with the video.
 
-  python3 narrate.py script.json OUTDIR [--voice NAME] [--engine kokoro|edge|espeak] [--force]
+  python3 narrate.py script.json OUTDIR [--voice NAME] [--engine elevenlabs|kokoro|edge|espeak] [--force]
 
 Writes OUTDIR/narration.wav (the whole soundtrack, same length as the video) and
 OUTDIR/narration-report.txt. make_video.py calls this for you when the script has a
@@ -16,6 +16,15 @@ How it fits the audio to the captions
   script can be fixed: shorten the text or make the scene longer. Clips are never cut.
 
 Engines
+  elevenlabs  ElevenLabs voices through the site's /admin/tts endpoint: the ElevenLabs key lives
+          in the site's variables (ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID on Railway), so the
+          render machine needs only the site's host and the publish token, never the key.
+          Needs SITE_URL (or INSIGHT_TTS_URL = the full endpoint URL); sends
+          "Authorization: Bearer $PUBLISH_TOKEN" when PUBLISH_TOKEN is set (with a network
+          secret leave it unset). With ELEVENLABS_API_KEY in the render machine's own
+          environment it calls api.elevenlabs.io directly instead. "voice" is an ElevenLabs
+          voice ID; a Kokoro name such as af_bella means "the site's default voice".
+          Falls back to kokoro when it fails (no key, out of credits, host blocked).
   kokoro  (default) Kokoro-82M, an open neural voice (Apache-2.0) that runs on the CPU, so it
           needs no voice service at render time. Natural English voices. Needs the
           kokoro-onnx package (installed automatically if missing) and two model files
@@ -32,9 +41,10 @@ Script keys (all optional, top level)
                                     An English edge name such as "en-US-AndrewNeural" is mapped to
                                     the default kokoro voice; other edge names use edge.
   "voice_rate": "+5%"               base speaking rate
-  "voice_engine": "kokoro"          or "edge" or "espeak"
+  "voice_engine": "kokoro"          or "elevenlabs", "edge", "espeak"
+  "voice_model": "eleven_multilingual_v2"   elevenlabs model (default: the site's)
   "voice_fallback": "kokoro"        engine to use when the first one fails ("none" = silent);
-                                    the default is kokoro for edge, none otherwise
+                                    the default is kokoro for edge and elevenlabs, none otherwise
 Per caption: "say": "..." replaces the text that is spoken (pronunciation fixes,
   e.g. "SIGTERM" -> "sig term"); the caption on screen still shows "text".
 """
@@ -44,6 +54,9 @@ import json
 import os
 import re
 import shutil
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
 import wave
@@ -52,7 +65,9 @@ MAX_SPEEDUP = 1.3      # faster than this sounds rushed
 TAIL = 0.15            # seconds of silence kept between two clips
 MAX_LAG = 0.8          # how far speech may trail its caption before it counts as out of sync
 SR = 48000
-DEFAULT_VOICE = {"kokoro": "af_bella", "edge": "en-US-AndrewNeural", "espeak": "en-us"}
+DEFAULT_VOICE = {"kokoro": "af_bella", "edge": "en-US-AndrewNeural", "espeak": "en-us",
+                 "elevenlabs": "site-default"}
+ELEVEN_VOICE = re.compile(r"^[A-Za-z0-9]{8,40}$")
 
 KOKORO_PKG = "kokoro-onnx==0.6.1"
 KOKORO_FILES = {  # file name -> (download URL, sha256)
@@ -101,6 +116,69 @@ def synth_edge(items, voice, rate):
         await asyncio.gather(*(guarded(t, p) for t, p in items))
 
     asyncio.run(run())
+
+
+def synth_elevenlabs(items, voice, model, cache_dir=None):
+    """Write one MP3 per (text, path) with an ElevenLabs voice, through the site's /admin/tts
+    (or straight to api.elevenlabs.io when ELEVENLABS_API_KEY is set here). Cached like kokoro."""
+    voice = voice if voice and ELEVEN_VOICE.match(voice) else ""
+    direct_key = os.environ.get("ELEVENLABS_API_KEY", "")
+    if direct_key:
+        if not voice:
+            voice = os.environ.get("ELEVENLABS_VOICE_ID", "")
+        if not voice:
+            raise RuntimeError("no ElevenLabs voice: set \"voice\" to a voice ID or ELEVENLABS_VOICE_ID")
+        url = (f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128")
+        headers = {"xi-api-key": direct_key, "Content-Type": "application/json", "Accept": "audio/mpeg"}
+    else:
+        url = os.environ.get("INSIGHT_TTS_URL") or (
+            os.environ["SITE_URL"].rstrip("/") + "/admin/tts" if os.environ.get("SITE_URL") else "")
+        if not url:
+            raise RuntimeError("set SITE_URL (the site serves /admin/tts) or INSIGHT_TTS_URL")
+        headers = {"Content-Type": "application/json", "Accept": "audio/mpeg"}
+        token = os.environ.get("PUBLISH_TOKEN", "")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+    def key(text):
+        return hashlib.sha256(f"eleven|{voice}|{model}|{text}".encode()).hexdigest()[:20]
+
+    def one(text, path):
+        hit = cache_dir and os.path.join(cache_dir, key(text) + ".mp3")
+        if hit and os.path.exists(hit):
+            shutil.copy(hit, path)
+            return
+        body = {"text": text}
+        if model:
+            body["model_id"] = model
+        if voice and not direct_key:
+            body["voice_id"] = voice
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=90) as r:
+                    audio = r.read()
+                break
+            except urllib.error.HTTPError as e:
+                detail = e.read()[:300].decode(errors="replace")
+                if e.code in (429, 500, 502, 503) and attempt < 2 and "not set" not in detail:
+                    continue
+                raise RuntimeError(f"HTTP {e.code} from the voice endpoint: {detail}") from None
+            except (urllib.error.URLError, TimeoutError) as e:
+                if attempt < 2:
+                    continue
+                raise RuntimeError(f"voice endpoint unreachable: {e}") from None
+        if len(audio) < 200:
+            raise RuntimeError("ElevenLabs returned no audio")
+        with open(path, "wb") as fh:
+            fh.write(audio)
+        if cache_dir:
+            os.makedirs(cache_dir, exist_ok=True)
+            shutil.copy(path, os.path.join(cache_dir, key(text) + ".mp3"))
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for f in [pool.submit(one, t, p) for t, p in items]:
+            f.result()
 
 
 def _sha256(path):
@@ -184,6 +262,8 @@ def pick_engine(content, voice, engine):
         engine = "edge" if voice and not KOKORO_VOICE.match(voice) and not voice.lower().startswith("en-") else "kokoro"
     if engine == "kokoro" and (not voice or not KOKORO_VOICE.match(voice)):
         voice = DEFAULT_VOICE["kokoro"]
+    if engine == "elevenlabs" and (not voice or not ELEVEN_VOICE.match(voice)):
+        voice = DEFAULT_VOICE["elevenlabs"]
     return engine, voice or DEFAULT_VOICE[engine]
 
 
@@ -220,22 +300,25 @@ def make(content, out, voice=None, engine=None, force=False):
     os.makedirs(work, exist_ok=True)
     report = [f"engine={engine} voice={voice} clips={len(clips)} video={total:.1f}s"]
 
-    ext = "mp3" if engine == "edge" else "wav"
+    ext = "mp3" if engine in ("edge", "elevenlabs") else "wav"
     items = [(c["text"], os.path.join(work, f"raw{i:03d}.{ext}")) for i, c in enumerate(clips)]
     try:
         if engine == "edge":
             synth_edge(items, voice, content.get("voice_rate", "+0%"))
+        elif engine == "elevenlabs":
+            synth_elevenlabs(items, voice, content.get("voice_model", ""), os.path.join(out, "narration.cache"))
         elif engine == "kokoro":
             synth_kokoro(items, voice, content.get("voice_rate", "+0%"), os.path.join(out, "narration.cache"))
         else:
             synth_espeak(items, voice)
     except Exception as e:  # network blocked, package missing, ...
-        fb = content.get("voice_fallback", "kokoro" if engine == "edge" else "none")
+        fb = content.get("voice_fallback", "kokoro" if engine in ("edge", "elevenlabs") else "none")
         msg = f"{engine} failed: {type(e).__name__}: {str(e)[:160]}"
         if fb in DEFAULT_VOICE and fb != engine:
             print(msg + f" -> falling back to {fb}")
             shutil.rmtree(work, ignore_errors=True)
-            return make({**content, "voice_fallback": "none"}, out, voice=DEFAULT_VOICE[fb], engine=fb, force=force)
+            fb_voice = content.get("voice") if fb == "kokoro" and KOKORO_VOICE.match(content.get("voice") or "") else DEFAULT_VOICE[fb]
+            return make({**content, "voice_fallback": "none", "voice_engine": fb}, out, voice=fb_voice, engine=fb, force=force)
         report.append(msg)
         _write_report(out, report)
         shutil.rmtree(work, ignore_errors=True)

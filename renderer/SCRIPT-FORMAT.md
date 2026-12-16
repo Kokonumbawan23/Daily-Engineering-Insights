@@ -60,6 +60,19 @@ uses that as the video's soundtrack. Without it the video is silent, as before.
 "voice_fallback": "none"         // optional: engine to use if the first one fails
 ```
 
+**ElevenLabs** (`"voice_engine": "elevenlabs"`): the captions are voiced by ElevenLabs through the
+site's `/admin/tts` endpoint. The ElevenLabs key lives only in the site's Railway variables
+(`ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, optional `ELEVENLABS_MODEL_ID`); the render machine
+needs `SITE_URL` and the publish token (`PUBLISH_TOKEN`, or the network secret for the site host).
+`"voice"` may be an ElevenLabs voice ID; a Kokoro name such as `af_bella` means "the site's default
+voice" and is also the voice used if ElevenLabs fails (no key, out of credits, host blocked): the
+run falls back to Kokoro and says so. `"voice_model"` overrides the model. Clips are cached like
+Kokoro's, so a re-run only pays for the captions that changed.
+
+```bash
+SITE_URL=https://<site> python3 make_video.py script.json out    # with "voice_engine": "elevenlabs"
+```
+
 An English edge-tts name such as `"en-US-AndrewNeural"` still works: it is read with the default
 Kokoro voice. Other edge names (Indonesian `"id-ID-ArdiNeural"`, `"id-ID-GadisNeural"`) use
 edge-tts, which needs `speech.platform.bing.com`, and fall back to Kokoro (English) if it fails.
