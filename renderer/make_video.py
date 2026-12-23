@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
-"""One command for the daily insight video.
+"""One command for the daily insight video. The script comes first, then the voice, then the video.
 
-  python3 make_video.py script.json OUTDIR [--force] [--check-only] [--voice NAME] [--engine kokoro|edge|espeak] [--silent]
+  python3 make_video.py script.json OUTDIR [--force] [--check-only] [--voice NAME]
+                        [--engine elevenlabs|kokoro|edge|espeak] [--silent] [--fixed-timing]
 
-1. checks the setup (Pillow, ffmpeg, bundled fonts and icon masks)
-2. layout check: renders ~45 sample frames, reports overlapping text/objects
-   (OUTDIR/check/layout-report.txt) and saves OUTDIR/check/contact-sheet.png
-   to look at; then the visual fit check (fitcheck.py): a stage whose objects the scene's
-   heading and captions never talk about (a shop drawn for a bank analogy) is reported in the
-   same file; stops here if it finds either, unless --force
-3. narration (only when the script has "voice" or you pass --voice): reads every
-   caption aloud with an offline neural voice (Kokoro, see narrate.py) and checks that
-   the speech fits the captions' timing (OUTDIR/narration-report.txt); stops if it
-   doesn't, unless --force. If no voice can be made, it warns and the video stays
-   silent. --silent skips it.
-4. renders OUTDIR/insight-<date>.mp4 (with the narration as its soundtrack) and
-   OUTDIR/insight-<date>-poster.png, and copies the script to OUTDIR/script.json
+1. checks the setup (Pillow, ffmpeg, bundled fonts and icon masks) and the visual fit check
+   (fitcheck.py): a stage whose objects the scene's heading and captions never talk about is
+   reported in OUTDIR/check/layout-report.txt; stops here unless --force. This needs no voice,
+   so nothing is spent on a script that has to change anyway.
+2. voice-over (when the script has "voice", or ELEVENLABS_API_KEY is set, or you pass --voice):
+   every caption is voiced on its own, with ElevenLabs when ELEVENLABS_API_KEY is set and the
+   offline Kokoro voice otherwise (and as the fallback, for the whole video). See narrate.py.
+3. timing from the voice (timing.py): each caption lasts as long as its speech plus a short
+   pause, scenes grow or shrink to fit, and their animations are mapped onto the new times.
+   The retimed script is saved as OUTDIR/script.timed.json.
+4. layout check on the retimed script: renders ~45 sample frames, reports overlapping
+   text/objects (OUTDIR/check/layout-report.txt), saves OUTDIR/check/contact-sheet.png; stops
+   here if it finds overlaps, unless --force. Re-runs reuse the voiced clips that didn't change.
+5. renders OUTDIR/insight-<date>.mp4 with the narration laid at each caption's start (normal
+   speed, no squeezing) and OUTDIR/insight-<date>-poster.png, and copies the script to
+   OUTDIR/script.json.
+
+With no voice at all (--silent, or no engine works) the planned times are kept and the video is
+silent. --fixed-timing (or "timing": "fixed" in the script) uses the older flow: planned times
+first, voice sped up to fit them.
 """
 import json
 import os
@@ -59,6 +67,77 @@ def main():
     for k in ("date", "eyebrow", "topic", "scenes"):
         if k not in content:
             sys.exit(f"script is missing '{k}'")
+    if "--fixed-timing" in sys.argv or content.get("timing") == "fixed":
+        return main_fixed(script, out, content)
+    os.makedirs(os.path.join(out, "check"), exist_ok=True)
+    force = "--force" in sys.argv
+    t0 = time.time()
+
+    # 1. does each picture show what its scene says? (no voice spent yet)
+    import fitcheck
+    fit, notes = fitcheck.check(content)
+    rep = os.path.join(out, "check", "layout-report.txt")
+    open(rep, "w").close()
+    if fit or notes:
+        with open(rep, "a") as fh:
+            fh.write("Visual fit (does each picture show what its scene says?):\n" + "\n".join(fit + notes) + "\n\n")
+        print("\n".join(fit + notes))
+    else:
+        print("visual fit check: every object matches its scene")
+    if fit and not force:
+        sys.exit("visual fit check found pictures that don't match their scene (see check/layout-report.txt); "
+                 "fix the script and run again, or pass --force")
+
+    # 2. voice every caption, 3. let the voice set the timing
+    clips, timed = None, content
+    voice, engine = _arg("--voice"), _arg("--engine")
+    wants_voice = voice or engine or content.get("voice") or content.get("voice_engine") \
+        or os.environ.get("ELEVENLABS_API_KEY")
+    if wants_voice and "--silent" not in sys.argv:
+        import narrate
+        import timing
+        try:
+            eng, used, clips = narrate.synthesize(content, out, voice=voice, engine=engine)
+            print(f"voice-over: {eng}, {used}, {len(clips)} captions, {sum(d for _, d in clips):.1f}s of speech")
+            timed, notes = timing.retime(content, [d for _, d in clips])
+            print("timing from the voice: " + "; ".join(notes))
+        except narrate.Unavailable as e:
+            print(f"WARNING: no narration, the video will be silent and keep the planned times: {e}")
+    timed_path = os.path.join(out, "script.timed.json")
+    with open(timed_path, "w") as fh:
+        json.dump(timed, fh, ensure_ascii=False, indent=1)
+
+    # 4. layout check on the final timing
+    render = [sys.executable, os.path.join(HERE, "render.py"), timed_path]
+    rc = subprocess.run(render + [os.path.join(out, "check"), "--check"]).returncode
+    if fit or notes:  # render.py rewrote the report; put the fit notes back on top
+        body = open(rep).read()
+        with open(rep, "w") as fh:
+            fh.write("Visual fit (does each picture show what its scene says?):\n" + "\n".join(fit + notes)
+                     + "\n\n" + body)
+    if rc and not force:
+        sys.exit("layout check found overlaps (see check/layout-report.txt); fix the script and run again "
+                 "(voiced captions that didn't change are reused), or pass --force")
+    if "--check-only" in sys.argv:
+        return
+
+    # 5. render, then lay each clip at its caption's start
+    mp4 = os.path.join(out, f"insight-{content['date']}.mp4")
+    subprocess.run(render + [mp4], check=True)
+    if clips:
+        wav = narrate.place(timed, clips, out)
+        narrate.mux(mp4, wav)
+    poster_t = timed.get("poster_at", timed["scenes"][0]["dur"] - 0.25)
+    poster = os.path.join(out, f"insight-{content['date']}-poster.png")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(poster_t), "-i", mp4, "-frames:v", "1", poster], check=True)
+    if os.path.abspath(script) != os.path.join(out, "script.json"):
+        shutil.copy(script, os.path.join(out, "script.json"))
+    total = sum(s["dur"] for s in timed["scenes"])
+    print(f"done in {time.time() - t0:.0f}s ({total:.1f}s video):\n  {mp4}\n  {poster}")
+
+
+def main_fixed(script, out, content):
+    """The older flow: planned times first, then the voice sped up to fit them."""
     os.makedirs(out, exist_ok=True)
     render = [sys.executable, os.path.join(HERE, "render.py"), script]
     t0 = time.time()

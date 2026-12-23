@@ -15,8 +15,20 @@ How it fits the audio to the captions
   that still don't fit are reported and the exit code is 1 (unless --force), so the
   script can be fixed: shorten the text or make the scene longer. Clips are never cut.
 
+Voice-first flow (make_video.py, the default)
+  synthesize() voices every caption first and returns each clip's length; timing.py then sets
+  the caption and scene times from those lengths, and place() lays each clip at its caption's
+  new start, at normal speed. make() below is the older "fit the voice into fixed times" flow,
+  kept for scripts with "timing": "fixed".
+
 Engines
-  kokoro  (default) Kokoro-82M, an open neural voice (Apache-2.0) that runs on the CPU, so it
+  elevenlabs  ElevenLabs text to speech (api.elevenlabs.io). Used when ELEVENLABS_API_KEY is set
+          in the environment (never put the key in a script or command). Voice from the script's
+          "elevenlabs_voice_id" or $ELEVENLABS_VOICE_ID, model from "elevenlabs_model" or
+          $ELEVENLABS_MODEL (default eleven_flash_v2_5). If any caption fails (no key, blocked
+          host, out of credits), the whole video is voiced with the fallback instead
+          ("voice_fallback", default kokoro), so one video never mixes two voices.
+  kokoro  (default without an ElevenLabs key) Kokoro-82M, an open neural voice (Apache-2.0) that runs on the CPU, so it
           needs no voice service at render time. Natural English voices. Needs the
           kokoro-onnx package (installed automatically if missing) and two model files
           (about 120 MB, downloaded once from the kokoro-onnx GitHub release into
@@ -32,7 +44,14 @@ Script keys (all optional, top level)
                                     An English edge name such as "en-US-AndrewNeural" is mapped to
                                     the default kokoro voice; other edge names use edge.
   "voice_rate": "+5%"               base speaking rate
-  "voice_engine": "kokoro"          or "edge" or "espeak"
+  "voice_engine": "kokoro"          or "elevenlabs", "edge", "espeak" (default: elevenlabs when
+                                    ELEVENLABS_API_KEY is set, else kokoro)
+  "elevenlabs_voice_id": "..."      ElevenLabs voice (default $ELEVENLABS_VOICE_ID, else Bella)
+  "elevenlabs_model": "..."         default $ELEVENLABS_MODEL, else eleven_flash_v2_5
+  "voice_language": "id"            language of the captions (ISO 639-1), sent to ElevenLabs so it reads
+                                    them with that language's accent. Kokoro only speaks English (and a few
+                                    others, not Indonesian), so for an Indonesian script set
+                                    "voice_fallback": "none" (silent) or "edge" with an id-ID voice.
   "voice_fallback": "kokoro"        engine to use when the first one fails ("none" = silent);
                                     the default is kokoro for edge, none otherwise
 Per caption: "say": "..." replaces the text that is spoken (pronunciation fixes,
@@ -53,6 +72,11 @@ TAIL = 0.15            # seconds of silence kept between two clips
 MAX_LAG = 0.8          # how far speech may trail its caption before it counts as out of sync
 SR = 48000
 DEFAULT_VOICE = {"kokoro": "af_bella", "edge": "en-US-AndrewNeural", "espeak": "en-us"}
+
+ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
+ELEVEN_VOICE = "kOBXmNI5ZFZosDOX7lVc"      # "Rizki Serak", the owner's cloned voice (Bella: hpp4J3VqNfWAUOO0d1Us)
+ELEVEN_MODEL = "eleven_flash_v2_5"         # half a credit per character on ElevenLabs' plans
+ELEVEN_SETTINGS = {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True}
 
 KOKORO_PKG = "kokoro-onnx==0.6.1"
 KOKORO_FILES = {  # file name -> (download URL, sha256)
@@ -173,6 +197,144 @@ def synth_kokoro(items, voice, rate, cache_dir=None):
         if cache_dir:
             os.makedirs(cache_dir, exist_ok=True)
             shutil.copy(path, os.path.join(cache_dir, key(text) + ".wav"))
+
+
+def eleven_key(text, voice, model, lang=None):
+    """Cache name of one ElevenLabs clip (the same text, voice, model and language give the same clip)."""
+    return "el-" + hashlib.sha256(f"elevenlabs|{voice}|{model}|{lang or ''}|{text}".encode()).hexdigest()[:20]
+
+
+def synth_elevenlabs(items, voice, model, cache_dir=None, lang=None):
+    """Write one MP3 per (text, path) with ElevenLabs. Cached by text, so a re-run after a
+    script fix only pays for the captions that changed. Raises on the first failure."""
+    import urllib.error
+    import urllib.request
+    todo = []
+    for text, path in items:
+        hit = cache_dir and os.path.join(cache_dir, eleven_key(text, voice, model, lang) + ".mp3")
+        if hit and os.path.exists(hit) and os.path.getsize(hit) > 0:
+            shutil.copy(hit, path)
+        else:
+            todo.append((text, path))
+    if not todo:
+        return 0
+    key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("ELEVENLABS_API_KEY is not set")
+    chars = 0
+    for text, path in todo:
+        req_body = {"text": text, "model_id": model, "voice_settings": ELEVEN_SETTINGS}
+        if lang:  # ISO 639-1, e.g. "id": makes the model read the text in that language and accent
+            req_body["language_code"] = lang
+        body = json.dumps(req_body).encode()
+        req = urllib.request.Request(ELEVEN_URL.format(voice=voice), data=body, method="POST",
+                                     headers={"xi-api-key": key, "Content-Type": "application/json",
+                                              "Accept": "audio/mpeg"})
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                audio = r.read()
+        except urllib.error.HTTPError as e:
+            detail = e.read()[:300].decode("utf-8", "replace")
+            raise RuntimeError(f"HTTP {e.code}: {detail}") from None
+        if not audio:
+            raise RuntimeError("ElevenLabs returned no audio")
+        with open(path, "wb") as fh:
+            fh.write(audio)
+        chars += len(text)
+        if cache_dir:
+            os.makedirs(cache_dir, exist_ok=True)
+            shutil.copy(path, os.path.join(cache_dir, eleven_key(text, voice, model, lang) + ".mp3"))
+    return chars
+
+
+def captions_in_order(content):
+    """Every caption, scene by scene, sorted by its planned start (the order timing.py uses)."""
+    for si, sc in enumerate(content["scenes"]):
+        for c in sorted(sc.get("captions", []), key=lambda c: c["a"]):
+            yield si + 1, c
+
+
+def synthesize(content, out, voice=None, engine=None):
+    """Voice every caption on its own, before any timing is decided.
+
+    Returns (engine, voice, clips) with clips = [(path, seconds), ...] in script order.
+    Falls back to the next engine for the whole video if any caption fails.
+    Raises Unavailable when no engine works."""
+    texts = [spoken(c.get("say") or c["text"]) for _, c in captions_in_order(content)]
+    want = engine or content.get("voice_engine") or ("elevenlabs" if os.environ.get("ELEVENLABS_API_KEY") else None)
+    if want == "elevenlabs":
+        chain = ["elevenlabs"]
+        fb = content.get("voice_fallback", "kokoro")
+        if fb in DEFAULT_VOICE:
+            chain.append(fb)
+    else:
+        eng, _ = pick_engine(content, voice, want)
+        chain = [eng]
+        fb = content.get("voice_fallback", "kokoro" if eng == "edge" else "none")
+        if fb in DEFAULT_VOICE and fb != eng:
+            chain.append(fb)
+    work = os.path.join(out, "voice")
+    report, last = [], None
+    for eng in chain:
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(work, exist_ok=True)
+        ext = "wav" if eng in ("kokoro", "espeak") else "mp3"
+        items = [(t, os.path.join(work, f"clip{i:03d}.{ext}")) for i, t in enumerate(texts)]
+        try:
+            if eng == "elevenlabs":
+                v = os.environ.get("ELEVENLABS_VOICE_ID") or content.get("elevenlabs_voice_id") or ELEVEN_VOICE
+                m = os.environ.get("ELEVENLABS_MODEL") or content.get("elevenlabs_model") or ELEVEN_MODEL
+                paid = synth_elevenlabs(items, v, m, os.path.join(out, "voice.cache"), content.get("voice_language"))
+                v = f"{v} ({m}; {paid} new characters voiced)"
+            elif eng == "kokoro":
+                v = voice if (voice and KOKORO_VOICE.match(voice)) else (content.get("voice") if KOKORO_VOICE.match(
+                    str(content.get("voice", ""))) else DEFAULT_VOICE["kokoro"])
+                synth_kokoro(items, v, content.get("voice_rate", "+0%"), os.path.join(out, "narration.cache"))
+            elif eng == "edge":
+                v = voice or content.get("voice") or DEFAULT_VOICE["edge"]
+                synth_edge(items, v, content.get("voice_rate", "+0%"))
+            else:
+                v = DEFAULT_VOICE["espeak"]
+                synth_espeak(items, v)
+        except Exception as e:  # network blocked, no key, out of credits, package missing, ...
+            last = f"{eng} failed: {type(e).__name__}: {str(e)[:200]}"
+            report.append(last)
+            print(last + (" -> trying the next voice" if eng != chain[-1] else ""), flush=True)
+            continue
+        clips = [(p, duration(p)) for _, p in items]
+        report.append(f"engine={eng} voice={v} clips={len(clips)} speech={sum(d for _, d in clips):.1f}s")
+        _write_report(out, report)
+        return eng, v, clips
+    _write_report(out, report)
+    raise Unavailable(last or "no voice engine")
+
+
+def place(content, clips, out):
+    """Mix the clips into OUTDIR/narration.wav, each starting at its caption's (retimed) start,
+    at normal speed. content must be the retimed script."""
+    starts, total = [], 0.0
+    for sc in content["scenes"]:
+        for c in sorted(sc.get("captions", []), key=lambda c: c["a"]):
+            starts.append(total + c["a"])
+        total += sc["dur"]
+    if len(starts) != len(clips):
+        raise ValueError(f"{len(clips)} clips for {len(starts)} captions")
+    inputs = ["-f", "lavfi", "-t", f"{total:.3f}", "-i", f"anullsrc=r={SR}:cl=mono"]
+    filters = []
+    for i, ((path, _), st) in enumerate(zip(clips, starts)):
+        inputs += ["-i", path]
+        filters.append(f"[{i + 1}:a]aresample={SR},aformat=channel_layouts=mono,"
+                       f"adelay={int(round(st * 1000))}:all=1[c{i}]")
+    mix = "[0:a]" + "".join(f"[c{i}]" for i in range(len(clips)))
+    fc = ";".join(filters) + f";{mix}amix=inputs={len(clips) + 1}:duration=first:normalize=0:" \
+                             f"dropout_transition=0,loudnorm=I=-16:TP=-1.5:LRA=11,aresample={SR}[out]"
+    wav = os.path.join(out, "narration.wav")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", fc, "-map", "[out]",
+                    "-ac", "2", "-ar", str(SR), wav], check=True)
+    lines = [f"{st:7.2f}s  speech {d:5.2f}s  x1.00" for (_, d), st in zip(clips, starts)]
+    with open(os.path.join(out, "narration-report.txt"), "a") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return wav
 
 
 def pick_engine(content, voice, engine):

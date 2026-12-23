@@ -20,6 +20,9 @@ from multiprocessing import Pool
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from timing import warp_time  # noqa: E402
+
 W, H, FPS = 1080, 1920, 30
 SS = 2  # supersampling for anti-aliased shapes and text
 X0, CW = 80, 920  # content left edge and width
@@ -1212,6 +1215,8 @@ def render_frame(content, gt):
             idx = i
     sc = scenes[idx]
     t = gt - sc["start"]
+    # voice-first scripts (timing.py): captions carry the new times, parts the planned ones
+    tp = warp_time(sc, t)
     base = Image.new("RGB", (W, H), col("paper"))
     key = f"s{idx}_"
     global TAG
@@ -1219,7 +1224,7 @@ def render_frame(content, gt):
     draw_heading(base, sc, t, key)
     for pi, p in enumerate(sc.get("parts", [])):
         TAG = f"part{pi}"
-        PARTS[p["type"]](base, p, t, key + f"p{pi}_")
+        PARTS[p["type"]](base, p, tp, key + f"p{pi}_")
     # scene fade-out (content only; chrome and captions stay steady)
     fo = sc.get("fade_out", 0.35)
     if idx < len(scenes) - 1 and t > sc["dur"] - fo:

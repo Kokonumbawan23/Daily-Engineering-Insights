@@ -36,9 +36,31 @@ KIND_WORDS = {
     "cloud": "cloud internet external third-party api partner provider service saas remote network",
     "block": "",
 }
+# Indonesian words for the same things, so a script written in Indonesian ("voice_language": "id")
+# passes the check when its pictures match. Matched the same way as the English words.
+KIND_WORDS_ID = {
+    "pod": "layanan aplikasi kontainer",
+    "server": "layanan aplikasi mesin",
+    "lb": "penyeimbang beban gerbang lalu lintas",
+    "db": "basis data tabel baris kueri transaksi koneksi indeks data penyimpanan catatan buku besar",
+    "phone": "ponsel hp aplikasi pengguna pelanggan nasabah pembayaran bayar dompet saldo isi",
+    "building": "bank mitra partner gedung kantor cabang perusahaan pedagang penyedia",
+    "k8s": "klaster",
+    "shop": "toko warung pasar kasir swalayan minimarket",
+    "person": "orang nasabah pelanggan pengguna petugas kasir teller pegawai pengemudi tamu saudara penelepon",
+    "counter": "loket meja kasir teller petugas jendela layanan",
+    "queue": "antrean antri menunggu tunggu kerumunan nasabah orang",
+    "pool": "pool koneksi slot thread pekerja izin kapasitas batas kursi loket",
+    "browser": "peramban halaman situs web layar komponen",
+    "paper": "dokumen berkas struk faktur tagihan token konfigurasi log laporan kontrak formulir surat catatan kertas",
+    "cloud": "awan internet eksternal pihak ketiga mitra penyedia layanan jaringan",
+}
+for _k, _v in KIND_WORDS_ID.items():
+    KIND_WORDS[_k] = (KIND_WORDS.get(_k, "") + " " + _v).strip()
 FIXED_LOOK = {"shop", "k8s"}
 STOP = set("the a an and or of to in on for with by at from is are be it this that your you new old main "
-           "one two three via per not no".split())
+           "one two three via per not no "
+           "dan atau yang di ke dari untuk dengan ini itu ada tidak jadi lalu".split())
 
 
 def words(text):
