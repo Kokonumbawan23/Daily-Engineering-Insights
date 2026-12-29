@@ -297,6 +297,21 @@ def caption_starts_from_alignment(alignment, offsets):
     return [0.0] + [float(st[min(o, len(st) - 1)]) for o in offsets[1:]]
 
 
+def word_starts_from_alignment(alignment, texts, offsets, caption_starts):
+    """For each caption, when each spoken word starts, in seconds from the caption's start.
+    Cues in [brackets] are not words."""
+    st = alignment["character_start_times_seconds"]
+    out = []
+    for t, o, c0 in zip(texts, offsets, caption_starts):
+        cues = [m.span() for m in CUE.finditer(t)]
+        ws = [m.start() for m in WORD_RE.finditer(t) if not any(a <= m.start() < b for a, b in cues)]
+        out.append([round(max(0.0, float(st[min(o + p, len(st) - 1)]) - c0), 3) for p in ws])
+    return out
+
+
+WORD_RE = re.compile(r"\S+")
+
+
 def synth_elevenlabs_narration(texts, scenes, paths, voice, model, lang=None, cache_dir=None):
     """Voice the whole script in ONE ElevenLabs request, so it flows like one person talking,
     then cut it into one clip per caption at the moment that caption's first word is spoken
@@ -334,10 +349,16 @@ def synth_elevenlabs_narration(texts, scenes, paths, voice, model, lang=None, ca
         meta = meta or mp3[:-4] + ".json"
         with open(mp3, "wb") as fh:
             fh.write(audio)
+        starts0 = caption_starts_from_alignment(res["alignment"], offsets)
         with open(meta, "w") as fh:
-            json.dump({"caption_starts": caption_starts_from_alignment(res["alignment"], offsets)}, fh)
+            json.dump({"caption_starts": starts0,
+                       "word_starts": word_starts_from_alignment(res["alignment"], texts, offsets, starts0)}, fh)
         paid = len(full)
-    starts = json.load(open(meta))["caption_starts"]
+    info = json.load(open(meta))
+    starts = info["caption_starts"]
+    if info.get("word_starts"):  # for renderers that follow the voice word by word (doodle style)
+        with open(os.path.join(os.path.dirname(paths[0]), "words.json"), "w") as fh:
+            json.dump(info["word_starts"], fh)
     if len(starts) != len(texts):
         raise RuntimeError(f"narration has {len(starts)} cut points for {len(texts)} captions")
     total = duration(mp3)

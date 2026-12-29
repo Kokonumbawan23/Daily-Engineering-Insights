@@ -3,7 +3,8 @@
 One JSON file describes one video. `examples/` holds complete, checked scripts: `2026-12-11-graceful-shutdown.json` (Kubernetes,
 8 scenes, 116 s, every part type) and `2026-12-14-remote-calls-transactional.json` (a bank-counter
 analogy with `counter`, `queue` and `pool`), and `2026-12-14-remote-calls-story.json`, the same video told
-as one first-person story with emotion cues for the ElevenLabs voice (see "Narration"). Copy their structure and timing and change the
+as one first-person story with emotion cues for the ElevenLabs voice (see "Narration"), and
+`2026-12-14-remote-calls-doodle.json`, that story in the hand-drawn doodle style (see "Doodle style"). Copy their structure and timing and change the
 content; pick the objects from your own captions (see "Pick visuals from the script").
 
 Canvas: 1080 x 1920 (portrait), 30 fps. Coordinates are pixels from the top-left.
@@ -118,6 +119,48 @@ rendering. The first run installs `kokoro-onnx` and downloads the model (about 1
 GitHub; clips are kept in `OUTDIR/narration.cache`. If no voice can be made, the video renders
 silent with a warning and keeps the planned times. `--silent` skips narration;
 `--voice`/`--engine` override the script.
+
+## Doodle style (`"style": "doodle"`)
+
+A white board where hand-drawn sketches draw themselves as the voice talks, one marker colour
+plus an accent, and the board wiped clean at each scene. Copy
+`examples/2026-12-14-remote-calls-doodle.json`. A doodle scene has `chapter`, `heading`
+(written at the top in orange), `dur`, `captions` (as usual) and `sketch`, a list of elements.
+It has no `parts`; the visual fit check is skipped.
+
+When an element appears: `"cue"` is a word or short phrase from the scene's captions (case and
+punctuation don't matter); the element starts drawing the moment that word is spoken. With the
+ElevenLabs one-take voice the kit knows when every word is spoken; with Kokoro it estimates.
+`"caption": 2` searches from the scene's third caption (for a word that comes up twice),
+`"delay": 0.3` waits a little longer, `"at"` (planned scene seconds) is the fallback.
+Draw the flow as the story tells it: the arrow from A to B appears when you say what goes
+from A to B.
+
+Canvas 1080 x 1920. Draw inside x 40-1040, y 300-1540 (the heading sits above, the subtitles
+below). Colours: `ink` (default), `accent` (orange), `red`, `green`, `blue`, `grey`.
+
+| type | keys (all positions in px) |
+|---|---|
+| `text` | `x`, `y` (top), `text`, `size` (56), `align` left/center/right, `mono`, `color` |
+| `box` | `x`, `y`, `w`, `h`, `label`, `label_size` |
+| `circle` | `x`, `y` (centre), `r`, `label` |
+| `arrow`, `line`, `wave`, `bracket`, `underline` | `from` [x, y], `to` [x, y], `label`, `width`, `amp` (wave) |
+| `ring` | `x`, `y`, `w`, `h`: a loop drawn around something to point at it |
+| `dots` | `x`, `y`, `n` (10), `r`, `gap`, `fill`: [{`cue`, `count`, `dur`, `color`}]: a pool that fills up |
+| `code` | `x`, `y`, `w`, `lines`, `size` (40), `title`, `title_color`, `line_dur`, `highlight`: [{`line`, `cue`}] |
+| `checklist` | `x`, `y`, `items`: [{`text`, `cue`}], `size`, `step` |
+| `phone`, `server`, `db`, `bank`, `person`, `clerk`, `counter`, `hourglass`, `clock`, `bulb`, `cloud`, `check`, `cross` | `x`, `y` (top-left), `scale`, `label`, `color` |
+
+Sizes at scale 1: phone 150x260, server 200x230, db 180x200, bank 210x240, person 70x170,
+counter 120x150 (a clerk behind a desk), hourglass 110x160, clock 120x120, bulb 240x240,
+cloud 240x140. A `label` is written under the picture.
+
+Keep it tidy: one idea per scene, at most about 12 elements, at least 40 px between pictures,
+labels under their picture, and people beside (not on top of) each other. The layout check
+(`OUTDIR/check/layout-report.txt`, `contact-sheet.png`) reports text that touches other text
+or a drawing, anything outside the drawing area, and cues that are not in the captions; fix
+them before rendering. Elements meant to overlap (`ring`, `underline`, a pool's fill, ticks)
+are not reported; mark others with `"overlap_ok": true`.
 
 ## Parts
 

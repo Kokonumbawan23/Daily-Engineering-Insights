@@ -27,6 +27,10 @@ versions; check a brand's page before adding new logos.
 White PNG masks made from the SVGs above by tools/make_masks.py, so rendering needs no SVG
 library. Same licences as their source SVGs.
 
+## Patrick Hand (fonts/PatrickHand-Regular.ttf)
+SIL Open Font License 1.1 (fonts/LICENSE-PatrickHand-OFL.txt), from Google Fonts. Handwriting
+font for the doodle style; free to use in published videos.
+
 ## Fonts (fonts/)
 - Inter and Inter Display (Rasmus Andersson): SIL Open Font License 1.1 (fonts/LICENSE-Inter.txt).
   Free to embed in videos and images.

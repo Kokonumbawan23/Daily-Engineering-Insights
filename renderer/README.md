@@ -2,7 +2,8 @@
 
 Turns one JSON script into a 1080x1920 MP4 (about 2 minutes) with animated isometric objects,
 real product logos, captions and a progress bar, plus a poster PNG. No browser, no GPU, no
-network needed at render time.
+network needed at render time. With `"style": "doodle"` it draws hand-drawn sketches on a white
+board instead (`doodle.py`, see SCRIPT-FORMAT.md "Doodle style").
 
 ## One command
 

@@ -1,0 +1,1360 @@
+{
+ "date": "2026-12-14",
+ "eyebrow": "Monday · Java & Spring Boot",
+ "topic": "Keep remote calls out of @Transactional: connection-pool starvation",
+ "crf": 20,
+ "voice": "af_bella",
+ "voice_engine": "elevenlabs",
+ "elevenlabs_voice_id": "6dz4miRjHLQTNTpXooYm",
+ "elevenlabs_model": "eleven_v4",
+ "voice_language": "en",
+ "voice_mode": "narration",
+ "style": "doodle",
+ "scenes": [
+  {
+   "chapter": "Intro",
+   "dur": 7,
+   "captions": [
+    {
+     "a": 0.3,
+     "b": 7.0,
+     "text": "Story time! Friday evening, and one slow partner is about to take down our whole payment service.",
+     "say": "[excited] Story time! Friday evening, and one slow partner is about to take down our whole payment service."
+    }
+   ],
+   "sketch": [
+    {
+     "type": "text",
+     "x": 540,
+     "y": 420,
+     "text": "Story time!",
+     "cue": "Story",
+     "size": 120,
+     "align": "center",
+     "color": "accent"
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 600,
+     "text": "one slow partner...",
+     "cue": "slow",
+     "size": 92,
+     "align": "center"
+    },
+    {
+     "type": "server",
+     "x": 440,
+     "y": 790,
+     "cue": "partner"
+    },
+    {
+     "type": "wave",
+     "from": [
+      470,
+      762
+     ],
+     "to": [
+      630,
+      762
+     ],
+     "amp": 16,
+     "color": "red",
+     "cue": "take",
+     "width": 6
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 1100,
+     "text": "vs. our whole payment service",
+     "cue": "whole",
+     "size": 70,
+     "align": "center"
+    },
+    {
+     "type": "underline",
+     "from": [
+      190,
+      1205
+     ],
+     "to": [
+      890,
+      1201
+     ],
+     "color": "accent",
+     "width": 9,
+     "cue": "service"
+    }
+   ]
+  },
+  {
+   "chapter": "Problem",
+   "dur": 17,
+   "heading": "The problem",
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.5,
+     "text": "A customer taps top up. Our service opens a transaction, saves a row, then calls the partner bank."
+    },
+    {
+     "a": 5.5,
+     "b": 11.0,
+     "text": "And tonight? The partner takes eight seconds. Every waiting request keeps its database connection.",
+     "say": "[surprised] And tonight? The partner takes eight seconds. Every waiting request keeps its database connection."
+    },
+    {
+     "a": 11.0,
+     "b": 17,
+     "text": "Then all ten connections are gone. Even simple balance checks time out after thirty seconds!",
+     "say": "[worried] Then all ten connections are gone. Even simple balance checks time out after thirty seconds!"
+    }
+   ],
+   "sketch": [
+    {
+     "type": "phone",
+     "x": 70,
+     "y": 520,
+     "label": "customer",
+     "cue": "customer"
+    },
+    {
+     "type": "text",
+     "x": 145,
+     "y": 600,
+     "text": "Top up",
+     "cue": "taps",
+     "size": 40,
+     "align": "center",
+     "overlap_ok": true,
+     "color": "accent"
+    },
+    {
+     "type": "arrow",
+     "from": [
+      240,
+      640
+     ],
+     "to": [
+      400,
+      640
+     ],
+     "cue": "service"
+    },
+    {
+     "type": "server",
+     "x": 420,
+     "y": 520,
+     "label": "payment-service",
+     "cue": "service",
+     "delay": 0.3
+    },
+    {
+     "type": "line",
+     "from": [
+      520,
+      830
+     ],
+     "to": [
+      520,
+      950
+     ],
+     "cue": "saves"
+    },
+    {
+     "type": "db",
+     "x": 430,
+     "y": 950,
+     "label": "DB",
+     "cue": "row"
+    },
+    {
+     "type": "line",
+     "from": [
+      565,
+      830
+     ],
+     "to": [
+      565,
+      950
+     ],
+     "color": "red",
+     "width": 12,
+     "cue": "keeps",
+     "caption": 1
+    },
+    {
+     "type": "text",
+     "x": 595,
+     "y": 850,
+     "text": "connection held",
+     "cue": "connection",
+     "size": 40,
+     "align": "left",
+     "caption": 1,
+     "color": "red"
+    },
+    {
+     "type": "arrow",
+     "from": [
+      640,
+      640
+     ],
+     "to": [
+      780,
+      640
+     ],
+     "cue": "calls"
+    },
+    {
+     "type": "bank",
+     "x": 800,
+     "y": 520,
+     "label": "partner bank",
+     "cue": "partner bank"
+    },
+    {
+     "type": "hourglass",
+     "x": 850,
+     "y": 330,
+     "color": "red",
+     "cue": "eight"
+    },
+    {
+     "type": "text",
+     "x": 830,
+     "y": 360,
+     "text": "8 s!",
+     "cue": "seconds",
+     "size": 72,
+     "align": "right",
+     "color": "red"
+    },
+    {
+     "type": "text",
+     "x": 90,
+     "y": 1250,
+     "text": "connections in the pool:",
+     "cue": "waiting",
+     "size": 52,
+     "align": "left"
+    },
+    {
+     "type": "dots",
+     "x": 98,
+     "y": 1330,
+     "n": 10,
+     "r": 32,
+     "gap": 90,
+     "cue": "waiting",
+     "fill": [
+      {
+       "cue": "waiting",
+       "count": 7,
+       "dur": 2.3
+      },
+      {
+       "cue": "gone",
+       "count": 10,
+       "dur": 1.2
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 1420,
+     "text": "10 / 10 gone",
+     "cue": "gone",
+     "size": 64,
+     "align": "center",
+     "color": "red"
+    },
+    {
+     "type": "phone",
+     "x": 860,
+     "y": 900,
+     "scale": 0.8,
+     "label": "balance",
+     "cue": "balance"
+    },
+    {
+     "type": "cross",
+     "x": 880,
+     "y": 960,
+     "scale": 0.9,
+     "color": "red",
+     "cue": "time",
+     "caption": 2
+    },
+    {
+     "type": "text",
+     "x": 920,
+     "y": 1175,
+     "text": "timeout 30 s",
+     "cue": "thirty",
+     "size": 44,
+     "align": "center",
+     "color": "red"
+    }
+   ]
+  },
+  {
+   "chapter": "Analogy",
+   "dur": 18,
+   "heading": "Picture a bank...",
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.5,
+     "text": "Picture a bank with ten counters. A customer reaches one, then phones a relative.",
+     "say": "[laughs softly] Picture a bank with ten counters. A customer reaches one, then phones a relative."
+    },
+    {
+     "a": 4.5,
+     "b": 8.8,
+     "text": "They keep the counter the whole call, doing absolutely nothing."
+    },
+    {
+     "a": 8.8,
+     "b": 12.6,
+     "text": "Now imagine every counter doing that. The queue outside never moves!"
+    },
+    {
+     "a": 12.6,
+     "b": 18,
+     "text": "The fix? Make the call first, then use the counter only for the paperwork.",
+     "say": "[excited] The fix? Make the call first, then use the counter only for the paperwork."
+    }
+   ],
+   "sketch": [
+    {
+     "type": "text",
+     "x": 70,
+     "y": 340,
+     "text": "with 10 counters",
+     "cue": "ten counters",
+     "size": 60,
+     "align": "left"
+    },
+    {
+     "type": "counter",
+     "x": 60,
+     "y": 480,
+     "cue": "counters",
+     "delay": 0.0
+    },
+    {
+     "type": "counter",
+     "x": 256,
+     "y": 480,
+     "cue": "counters",
+     "delay": 0.12
+    },
+    {
+     "type": "counter",
+     "x": 452,
+     "y": 480,
+     "cue": "counters",
+     "delay": 0.24
+    },
+    {
+     "type": "counter",
+     "x": 648,
+     "y": 480,
+     "cue": "counters",
+     "delay": 0.36
+    },
+    {
+     "type": "counter",
+     "x": 844,
+     "y": 480,
+     "cue": "counters",
+     "delay": 0.48
+    },
+    {
+     "type": "counter",
+     "x": 60,
+     "y": 860,
+     "cue": "counters",
+     "delay": 0.6
+    },
+    {
+     "type": "counter",
+     "x": 256,
+     "y": 860,
+     "cue": "counters",
+     "delay": 0.72
+    },
+    {
+     "type": "counter",
+     "x": 452,
+     "y": 860,
+     "cue": "counters",
+     "delay": 0.84
+    },
+    {
+     "type": "counter",
+     "x": 648,
+     "y": 860,
+     "cue": "counters",
+     "delay": 0.96
+    },
+    {
+     "type": "counter",
+     "x": 844,
+     "y": 860,
+     "cue": "counters",
+     "delay": 1.08
+    },
+    {
+     "type": "person",
+     "x": 92,
+     "y": 650,
+     "scale": 0.65,
+     "color": "accent",
+     "cue": "customer"
+    },
+    {
+     "type": "phone",
+     "x": 140,
+     "y": 668,
+     "scale": 0.2,
+     "color": "accent",
+     "cue": "phones",
+     "width": 4
+    },
+    {
+     "type": "circle",
+     "x": 235,
+     "y": 690,
+     "r": 34,
+     "label": "...",
+     "label_size": 40,
+     "color": "accent",
+     "cue": "relative"
+    },
+    {
+     "type": "clock",
+     "x": 560,
+     "y": 350,
+     "scale": 0.6,
+     "color": "red",
+     "cue": "whole call"
+    },
+    {
+     "type": "text",
+     "x": 650,
+     "y": 360,
+     "text": "doing nothing",
+     "cue": "absolutely",
+     "size": 46,
+     "align": "left",
+     "color": "red"
+    },
+    {
+     "type": "phone",
+     "x": 346,
+     "y": 476,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 0.18
+    },
+    {
+     "type": "phone",
+     "x": 542,
+     "y": 476,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 0.36
+    },
+    {
+     "type": "phone",
+     "x": 738,
+     "y": 476,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 0.54
+    },
+    {
+     "type": "phone",
+     "x": 934,
+     "y": 476,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 0.72
+    },
+    {
+     "type": "phone",
+     "x": 150,
+     "y": 856,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 0.9
+    },
+    {
+     "type": "phone",
+     "x": 346,
+     "y": 856,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 1.08
+    },
+    {
+     "type": "phone",
+     "x": 542,
+     "y": 856,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 1.26
+    },
+    {
+     "type": "phone",
+     "x": 738,
+     "y": 856,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 1.44
+    },
+    {
+     "type": "phone",
+     "x": 934,
+     "y": 856,
+     "scale": 0.17,
+     "color": "red",
+     "width": 4,
+     "cue": "every",
+     "delay": 1.62
+    },
+    {
+     "type": "person",
+     "x": 130,
+     "y": 1100,
+     "scale": 0.7,
+     "cue": "queue",
+     "delay": 0.0
+    },
+    {
+     "type": "person",
+     "x": 260,
+     "y": 1100,
+     "scale": 0.7,
+     "cue": "queue",
+     "delay": 0.1
+    },
+    {
+     "type": "person",
+     "x": 390,
+     "y": 1100,
+     "scale": 0.7,
+     "cue": "queue",
+     "delay": 0.2
+    },
+    {
+     "type": "person",
+     "x": 520,
+     "y": 1100,
+     "scale": 0.7,
+     "cue": "queue",
+     "delay": 0.3
+    },
+    {
+     "type": "person",
+     "x": 650,
+     "y": 1100,
+     "scale": 0.7,
+     "cue": "queue",
+     "delay": 0.4
+    },
+    {
+     "type": "person",
+     "x": 780,
+     "y": 1100,
+     "scale": 0.7,
+     "cue": "queue",
+     "delay": 0.5
+    },
+    {
+     "type": "person",
+     "x": 910,
+     "y": 1100,
+     "scale": 0.7,
+     "cue": "queue",
+     "delay": 0.6
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 1250,
+     "text": "the queue never moves",
+     "cue": "never",
+     "size": 58,
+     "align": "center",
+     "color": "red"
+    },
+    {
+     "type": "bulb",
+     "x": 880,
+     "y": 320,
+     "scale": 0.6,
+     "color": "accent",
+     "cue": "fix"
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 1360,
+     "text": "call first, then use the counter",
+     "cue": "call first",
+     "size": 62,
+     "align": "center",
+     "color": "accent"
+    }
+   ]
+  },
+  {
+   "chapter": "How it works",
+   "dur": 19,
+   "heading": "What really happens",
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.0,
+     "text": "Back in our service, a transactional method starts, and Spring binds a connection to the thread."
+    },
+    {
+     "a": 5.0,
+     "b": 9.5,
+     "text": "Saving that row? Milliseconds. The partner call? Seconds."
+    },
+    {
+     "a": 9.5,
+     "b": 14.0,
+     "text": "But the connection stays checked out until the commit at the very end.",
+     "say": "[sighs] But the connection stays checked out until the commit at the very end."
+    },
+    {
+     "a": 14.0,
+     "b": 19,
+     "text": "So one slow partner fills the whole database pool, for every single customer."
+    }
+   ],
+   "sketch": [
+    {
+     "type": "text",
+     "x": 70,
+     "y": 340,
+     "text": "@Transactional method starts",
+     "cue": "transactional",
+     "size": 52,
+     "align": "left"
+    },
+    {
+     "type": "text",
+     "x": 70,
+     "y": 405,
+     "text": "Spring hands it 1 connection",
+     "cue": "Spring",
+     "size": 52,
+     "align": "left",
+     "color": "red"
+    },
+    {
+     "type": "arrow",
+     "from": [
+      90,
+      720
+     ],
+     "to": [
+      1000,
+      720
+     ],
+     "cue": "Back"
+    },
+    {
+     "type": "line",
+     "from": [
+      130,
+      690
+     ],
+     "to": [
+      130,
+      750
+     ],
+     "cue": "starts"
+    },
+    {
+     "type": "text",
+     "x": 130,
+     "y": 620,
+     "text": "BEGIN",
+     "cue": "starts",
+     "size": 44,
+     "align": "center"
+    },
+    {
+     "type": "line",
+     "from": [
+      300,
+      690
+     ],
+     "to": [
+      300,
+      750
+     ],
+     "cue": "Saving"
+    },
+    {
+     "type": "text",
+     "x": 300,
+     "y": 620,
+     "text": "save row",
+     "cue": "Saving",
+     "size": 44,
+     "align": "center"
+    },
+    {
+     "type": "wave",
+     "from": [
+      380,
+      720
+     ],
+     "to": [
+      840,
+      720
+     ],
+     "amp": 26,
+     "color": "red",
+     "label": "call partner",
+     "cue": "partner call",
+     "dur": 1.4
+    },
+    {
+     "type": "line",
+     "from": [
+      930,
+      690
+     ],
+     "to": [
+      930,
+      750
+     ],
+     "cue": "commit"
+    },
+    {
+     "type": "text",
+     "x": 930,
+     "y": 620,
+     "text": "COMMIT",
+     "cue": "commit",
+     "size": 44,
+     "align": "center"
+    },
+    {
+     "type": "text",
+     "x": 300,
+     "y": 780,
+     "text": "ms",
+     "cue": "Milliseconds",
+     "size": 52,
+     "align": "center",
+     "color": "green"
+    },
+    {
+     "type": "text",
+     "x": 620,
+     "y": 790,
+     "text": "seconds!",
+     "cue": "Seconds",
+     "size": 56,
+     "align": "center",
+     "color": "red"
+    },
+    {
+     "type": "bracket",
+     "from": [
+      130,
+      900
+     ],
+     "to": [
+      930,
+      900
+     ],
+     "color": "red",
+     "label": "connection held the whole time",
+     "label_size": 56,
+     "cue": "connection stays",
+     "dur": 2.9
+    },
+    {
+     "type": "dots",
+     "x": 98,
+     "y": 1120,
+     "n": 10,
+     "r": 32,
+     "gap": 90,
+     "cue": "fills",
+     "fill": [
+      {
+       "cue": "fills",
+       "count": 10,
+       "dur": 3
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 1210,
+     "text": "pool full, for every customer",
+     "cue": "every single",
+     "size": 58,
+     "align": "center",
+     "color": "red"
+    }
+   ]
+  },
+  {
+   "chapter": "The fix",
+   "dur": 21,
+   "heading": "The fix: save, call, finish",
+   "captions": [
+    {
+     "a": 0,
+     "b": 4.0,
+     "text": "So here's what I did. First, commit a pending record in its own short transaction.",
+     "say": "[excited] So here's what I did. First, commit a pending record in its own short transaction."
+    },
+    {
+     "a": 4.0,
+     "b": 8.0,
+     "text": "Then call the partner with no transaction open, and save the result in a second one."
+    },
+    {
+     "a": 8.0,
+     "b": 13.5,
+     "text": "Before, fifty requests a second, each holding three seconds, needed a hundred and fifty connections."
+    },
+    {
+     "a": 13.5,
+     "b": 21,
+     "text": "After? Each one holds about twenty milliseconds.",
+     "say": "[laughs] After? Each one holds about twenty milliseconds."
+    }
+   ],
+   "sketch": [
+    {
+     "type": "box",
+     "x": 70,
+     "y": 470,
+     "w": 260,
+     "h": 130,
+     "label": "save PENDING",
+     "cue": "First"
+    },
+    {
+     "type": "arrow",
+     "from": [
+      335,
+      535
+     ],
+     "to": [
+      405,
+      535
+     ],
+     "cue": "Then"
+    },
+    {
+     "type": "box",
+     "x": 410,
+     "y": 470,
+     "w": 260,
+     "h": 130,
+     "label": "call partner",
+     "cue": "call the partner"
+    },
+    {
+     "type": "arrow",
+     "from": [
+      675,
+      535
+     ],
+     "to": [
+      745,
+      535
+     ],
+     "cue": "save the result"
+    },
+    {
+     "type": "box",
+     "x": 750,
+     "y": 470,
+     "w": 260,
+     "h": 130,
+     "label": "save result",
+     "cue": "save the result",
+     "delay": 0.3
+    },
+    {
+     "type": "line",
+     "from": [
+      80,
+      660
+     ],
+     "to": [
+      320,
+      660
+     ],
+     "color": "green",
+     "width": 14,
+     "cue": "short"
+    },
+    {
+     "type": "text",
+     "x": 200,
+     "y": 680,
+     "text": "tx 1",
+     "cue": "short",
+     "size": 48,
+     "align": "center",
+     "color": "green"
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 640,
+     "text": "no connection held",
+     "cue": "no transaction",
+     "size": 44,
+     "align": "center",
+     "color": "green"
+    },
+    {
+     "type": "line",
+     "from": [
+      760,
+      660
+     ],
+     "to": [
+      1000,
+      660
+     ],
+     "color": "green",
+     "width": 14,
+     "cue": "second one"
+    },
+    {
+     "type": "text",
+     "x": 880,
+     "y": 680,
+     "text": "tx 2",
+     "cue": "second one",
+     "size": 48,
+     "align": "center",
+     "color": "green"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 840,
+     "text": "Before:",
+     "cue": "Before",
+     "size": 60,
+     "align": "left",
+     "color": "red"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 920,
+     "text": "50 req/s × 3 s = 150 connections",
+     "cue": "fifty requests",
+     "size": 58,
+     "align": "left",
+     "dur": 4,
+     "color": "red"
+    },
+    {
+     "type": "ring",
+     "x": 440,
+     "y": 930,
+     "w": 72,
+     "h": 56,
+     "color": "red",
+     "cue": "hundred"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1080,
+     "text": "After:",
+     "cue": "After",
+     "size": 60,
+     "align": "left",
+     "color": "green"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1160,
+     "text": "50 req/s × 0.02 s = 1 connection",
+     "cue": "Each",
+     "size": 58,
+     "align": "left",
+     "dur": 2,
+     "color": "green"
+    },
+    {
+     "type": "check",
+     "x": 786,
+     "y": 1140,
+     "color": "green",
+     "width": 9,
+     "cue": "milliseconds"
+    }
+   ]
+  },
+  {
+   "chapter": "Code",
+   "dur": 22,
+   "heading": "The code I shipped",
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.0,
+     "text": "Here's the code I shipped: one transactional method that saves, calls the partner, then updates."
+    },
+    {
+     "a": 5.0,
+     "b": 10.0,
+     "text": "See the partner call in the middle? The connection waits right there with it."
+    },
+    {
+     "a": 10.0,
+     "b": 16.0,
+     "text": "The better version uses a transaction template for each short write, with the HTTP call in between."
+    },
+    {
+     "a": 16.0,
+     "b": 22,
+     "text": "A recovery job finishes stuck pending rows. And self calls skip the proxy, so use a template."
+    }
+   ],
+   "sketch": [
+    {
+     "type": "code",
+     "x": 60,
+     "y": 360,
+     "w": 960,
+     "title": "mistake",
+     "title_color": "red",
+     "lines": [
+      "@Transactional",
+      "Result topUp(cmd) {",
+      "  repo.save(pending);",
+      "  partner.charge(cmd);",
+      "  repo.markSuccess();",
+      "}"
+     ],
+     "size": 40,
+     "cue": "code",
+     "line_dur": 0.55,
+     "highlight": [
+      {
+       "line": 3,
+       "cue": "middle"
+      }
+     ]
+    },
+    {
+     "type": "arrow",
+     "from": [
+      820,
+      728
+     ],
+     "to": [
+      700,
+      650
+     ],
+     "color": "red",
+     "cue": "waits"
+    },
+    {
+     "type": "text",
+     "x": 800,
+     "y": 735,
+     "text": "connection waits here",
+     "cue": "waits",
+     "size": 40,
+     "align": "right",
+     "color": "red"
+    },
+    {
+     "type": "code",
+     "x": 60,
+     "y": 840,
+     "w": 960,
+     "title": "better",
+     "title_color": "green",
+     "lines": [
+      "Result topUp(cmd) {",
+      "  tx.execute(savePending);",
+      "  partner.charge(cmd);",
+      "  tx.execute(saveResult);",
+      "}"
+     ],
+     "size": 40,
+     "cue": "better",
+     "line_dur": 0.7
+    },
+    {
+     "type": "check",
+     "x": 920,
+     "y": 860,
+     "color": "green",
+     "width": 9,
+     "cue": "between"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1260,
+     "text": "+ a job finishes stuck PENDING rows",
+     "cue": "recovery",
+     "size": 50,
+     "align": "left"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1330,
+     "text": "+ self-calls skip the proxy: use a template",
+     "cue": "self",
+     "size": 50,
+     "align": "left",
+     "color": "red"
+    }
+   ]
+  },
+  {
+   "chapter": "Takeaway",
+   "dur": 12,
+   "heading": "My lesson",
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.5,
+     "text": "So my lesson: save, call, finish. Never wait on the network inside a transaction.",
+     "say": "[excited] So my lesson: save, call, finish. Never wait on the network inside a transaction."
+    },
+    {
+     "a": 5.5,
+     "b": 12,
+     "text": "And if an interviewer asks why one slow partner made every endpoint time out? Now you know."
+    }
+   ],
+   "sketch": [
+    {
+     "type": "circle",
+     "x": 200,
+     "y": 560,
+     "r": 95,
+     "label": "save",
+     "label_size": 60,
+     "cue": "save"
+    },
+    {
+     "type": "arrow",
+     "from": [
+      305,
+      560
+     ],
+     "to": [
+      435,
+      560
+     ],
+     "cue": "call"
+    },
+    {
+     "type": "circle",
+     "x": 540,
+     "y": 560,
+     "r": 95,
+     "label": "call",
+     "label_size": 60,
+     "cue": "call"
+    },
+    {
+     "type": "arrow",
+     "from": [
+      645,
+      560
+     ],
+     "to": [
+      775,
+      560
+     ],
+     "cue": "finish"
+    },
+    {
+     "type": "circle",
+     "x": 880,
+     "y": 560,
+     "r": 95,
+     "label": "finish",
+     "label_size": 60,
+     "cue": "finish"
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 760,
+     "text": "never wait on the network",
+     "cue": "Never",
+     "size": 64,
+     "align": "center",
+     "color": "red"
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 840,
+     "text": "inside a transaction",
+     "cue": "inside",
+     "size": 64,
+     "align": "center",
+     "color": "red"
+    },
+    {
+     "type": "underline",
+     "from": [
+      260,
+      925
+     ],
+     "to": [
+      820,
+      920
+     ],
+     "color": "red",
+     "width": 8,
+     "cue": "transaction",
+     "delay": 0.4
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1040,
+     "text": "Interview question:",
+     "cue": "interviewer",
+     "size": 52,
+     "align": "left",
+     "color": "accent"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1110,
+     "text": "why did one slow partner time out",
+     "cue": "asks",
+     "size": 52,
+     "align": "left"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1175,
+     "text": "every endpoint?",
+     "cue": "endpoint",
+     "size": 52,
+     "align": "left"
+    },
+    {
+     "type": "text",
+     "x": 80,
+     "y": 1280,
+     "text": "now you know :)",
+     "cue": "Now you know",
+     "size": 60,
+     "align": "left",
+     "color": "accent"
+    }
+   ]
+  },
+  {
+   "chapter": "Try it",
+   "dur": 11,
+   "heading": "Try it yourself",
+   "captions": [
+    {
+     "a": 0,
+     "b": 5.5,
+     "text": "Try it yourself: shrink the pool to three, add a slow stub, and load test."
+    },
+    {
+     "a": 5.5,
+     "b": 11,
+     "text": "Watch the read endpoint suffer, then split the transaction and compare. You'll see it!",
+     "say": "[excited] Watch the read endpoint suffer, then split the transaction and compare. You'll see it!"
+    }
+   ],
+   "sketch": [
+    {
+     "type": "checklist",
+     "x": 90,
+     "y": 420,
+     "step": 140,
+     "size": 58,
+     "items": [
+      {
+       "text": "pool size = 3",
+       "cue": "shrink"
+      },
+      {
+       "text": "add a slow stub",
+       "cue": "slow stub"
+      },
+      {
+       "text": "load test it",
+       "cue": "load"
+      },
+      {
+       "text": "watch the read endpoint suffer",
+       "cue": "Watch"
+      },
+      {
+       "text": "split the transaction, compare",
+       "cue": "split"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "x": 540,
+     "y": 1200,
+     "text": "You'll see it!",
+     "cue": "see it",
+     "size": 80,
+     "align": "center",
+     "color": "accent"
+    }
+   ]
+  }
+ ]
+}

@@ -73,9 +73,10 @@ def main():
     force = "--force" in sys.argv
     t0 = time.time()
 
+    doodle = content.get("style") == "doodle"
     # 1. does each picture show what its scene says? (no voice spent yet)
     import fitcheck
-    fit, notes = fitcheck.check(content)
+    fit, notes = ([], ["visual fit check: not used for the doodle style"]) if doodle else fitcheck.check(content)
     rep = os.path.join(out, "check", "layout-report.txt")
     open(rep, "w").close()
     if fit or notes:
@@ -102,6 +103,13 @@ def main():
             continuous = eng == "elevenlabs" and content.get("voice_mode", "narration") == "narration"
             timed, notes = timing.retime(content, [d for _, d in clips], gap=0.0 if continuous else timing.GAP)
             print("timing from the voice: " + "; ".join(notes))
+            wpath = os.path.join(out, "voice", "words.json")
+            if os.path.exists(wpath):  # when each word is spoken, from the one-take narration
+                ws = json.load(open(wpath))
+                caps = [c for sc in timed["scenes"] for c in sorted(sc.get("captions", []), key=lambda c: c["a"])]
+                for c, w in zip(caps, ws):
+                    if len(w) == len(c["text"].split()):
+                        c["words"] = w
         except narrate.Unavailable as e:
             print(f"WARNING: no narration, the video will be silent and keep the planned times: {e}")
     timed_path = os.path.join(out, "script.timed.json")
@@ -109,7 +117,7 @@ def main():
         json.dump(timed, fh, ensure_ascii=False, indent=1)
 
     # 4. layout check on the final timing
-    render = [sys.executable, os.path.join(HERE, "render.py"), timed_path]
+    render = [sys.executable, os.path.join(HERE, "doodle.py" if doodle else "render.py"), timed_path]
     rc = subprocess.run(render + [os.path.join(out, "check"), "--check"]).returncode
     if fit or notes:  # render.py rewrote the report; put the fit notes back on top
         body = open(rep).read()
