@@ -48,6 +48,9 @@ Script keys (all optional, top level)
                                     ELEVENLABS_API_KEY is set, else kokoro)
   "elevenlabs_voice_id": "..."      ElevenLabs voice (default $ELEVENLABS_VOICE_ID, else Bella)
   "elevenlabs_model": "..."         default $ELEVENLABS_MODEL, else eleven_flash_v2_5
+  "voice_mode": "narration"         ElevenLabs only. "narration" (default): the whole script is voiced in one
+                                    take, so it flows, and cut per caption at ElevenLabs' word timings.
+                                    "captions": one request per caption (the older way).
   "voice_language": "id"            language of the captions (ISO 639-1), sent to ElevenLabs so it reads
                                     them with that language's accent. Kokoro only speaks English (and a few
                                     others, not Indonesian), so for an Indonesian script set
@@ -74,7 +77,7 @@ SR = 48000
 DEFAULT_VOICE = {"kokoro": "af_bella", "edge": "en-US-AndrewNeural", "espeak": "en-us"}
 
 ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
-ELEVEN_VOICE = "kOBXmNI5ZFZosDOX7lVc"      # "Rizki Serak", the owner's cloned voice (Bella: hpp4J3VqNfWAUOO0d1Us)
+ELEVEN_VOICE = "6dz4miRjHLQTNTpXooYm"      # "Rizki English", the owner's cloned voice (Bella: hpp4J3VqNfWAUOO0d1Us)
 ELEVEN_MODEL = "eleven_flash_v2_5"         # half a credit per character on ElevenLabs' plans
 ELEVEN_SETTINGS = {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True}
 
@@ -247,6 +250,79 @@ def synth_elevenlabs(items, voice, model, cache_dir=None, lang=None):
     return chars
 
 
+ELEVEN_TS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}/with-timestamps?output_format=mp3_44100_128"
+
+
+def narration_text(texts, scenes):
+    """Join the captions into one script: a space between captions, a blank line between scenes.
+    Returns the text and the character offset where each caption starts."""
+    parts, starts, pos, prev = [], [], 0, None
+    for t, sc in zip(texts, scenes):
+        sep = "" if prev is None else ("\n\n" if sc != prev else " ")
+        parts.append(sep)
+        pos += len(sep)
+        starts.append(pos)
+        parts.append(t)
+        pos += len(t)
+        prev = sc
+    return "".join(parts), starts
+
+
+def caption_starts_from_alignment(alignment, offsets):
+    """Seconds at which each caption's first character is spoken, from ElevenLabs' character alignment."""
+    st = alignment["character_start_times_seconds"]
+    return [0.0] + [float(st[min(o, len(st) - 1)]) for o in offsets[1:]]
+
+
+def synth_elevenlabs_narration(texts, scenes, paths, voice, model, lang=None, cache_dir=None):
+    """Voice the whole script in ONE ElevenLabs request, so it flows like one person talking,
+    then cut it into one clip per caption at the moment that caption's first word is spoken
+    (ElevenLabs returns a timestamp for every character). Each clip keeps the natural pause
+    after its caption. Returns the number of characters paid for (0 on a cache hit)."""
+    import base64
+    import urllib.error
+    import urllib.request
+    full, offsets = narration_text(texts, scenes)
+    key = "nar-" + hashlib.sha256(f"narration|{voice}|{model}|{lang or ''}|{full}".encode()).hexdigest()[:20]
+    mp3 = cache_dir and os.path.join(cache_dir, key + ".mp3")
+    meta = cache_dir and os.path.join(cache_dir, key + ".json")
+    paid = 0
+    if not (mp3 and os.path.exists(mp3) and os.path.exists(meta)):
+        api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("ELEVENLABS_API_KEY is not set")
+        body = {"text": full, "model_id": model, "voice_settings": ELEVEN_SETTINGS}
+        if lang:
+            body["language_code"] = lang
+        req = urllib.request.Request(ELEVEN_TS_URL.format(voice=voice), data=json.dumps(body).encode(), method="POST",
+                                     headers={"xi-api-key": api_key, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                res = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}") from None
+        audio = base64.b64decode(res.get("audio_base64") or "")
+        if not audio or not res.get("alignment"):
+            raise RuntimeError("ElevenLabs returned no audio or no timestamps")
+        os.makedirs(cache_dir or ".", exist_ok=True)
+        mp3 = mp3 or os.path.join(os.path.dirname(paths[0]), "narration-full.mp3")
+        meta = meta or mp3[:-4] + ".json"
+        with open(mp3, "wb") as fh:
+            fh.write(audio)
+        with open(meta, "w") as fh:
+            json.dump({"caption_starts": caption_starts_from_alignment(res["alignment"], offsets)}, fh)
+        paid = len(full)
+    starts = json.load(open(meta))["caption_starts"]
+    if len(starts) != len(texts):
+        raise RuntimeError(f"narration has {len(starts)} cut points for {len(texts)} captions")
+    total = duration(mp3)
+    for i, path in enumerate(paths):
+        a, b = starts[i], (starts[i + 1] if i + 1 < len(starts) else total)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", mp3,
+                        "-ac", "1", "-ar", str(SR), path], check=True)
+    return paid
+
+
 def captions_in_order(content):
     """Every caption, scene by scene, sorted by its planned start (the order timing.py uses)."""
     for si, sc in enumerate(content["scenes"]):
@@ -284,8 +360,16 @@ def synthesize(content, out, voice=None, engine=None):
             if eng == "elevenlabs":
                 v = os.environ.get("ELEVENLABS_VOICE_ID") or content.get("elevenlabs_voice_id") or ELEVEN_VOICE
                 m = os.environ.get("ELEVENLABS_MODEL") or content.get("elevenlabs_model") or ELEVEN_MODEL
-                paid = synth_elevenlabs(items, v, m, os.path.join(out, "voice.cache"), content.get("voice_language"))
-                v = f"{v} ({m}; {paid} new characters voiced)"
+                lang = content.get("voice_language")
+                if content.get("voice_mode", "narration") == "narration":
+                    scenes = [si for si, _ in captions_in_order(content)]
+                    items = [(t, p[:-4] + ".wav") for t, p in items]
+                    paid = synth_elevenlabs_narration([t for t, _ in items], scenes, [p for _, p in items], v, m,
+                                                      lang, os.path.join(out, "voice.cache"))
+                    v = f"{v} ({m}, one continuous take; {paid} new characters voiced)"
+                else:
+                    paid = synth_elevenlabs(items, v, m, os.path.join(out, "voice.cache"), lang)
+                    v = f"{v} ({m}, one take per caption; {paid} new characters voiced)"
             elif eng == "kokoro":
                 v = voice if (voice and KOKORO_VOICE.match(voice)) else (content.get("voice") if KOKORO_VOICE.match(
                     str(content.get("voice", ""))) else DEFAULT_VOICE["kokoro"])

@@ -99,7 +99,8 @@ def main():
         try:
             eng, used, clips = narrate.synthesize(content, out, voice=voice, engine=engine)
             print(f"voice-over: {eng}, {used}, {len(clips)} captions, {sum(d for _, d in clips):.1f}s of speech")
-            timed, notes = timing.retime(content, [d for _, d in clips])
+            continuous = eng == "elevenlabs" and content.get("voice_mode", "narration") == "narration"
+            timed, notes = timing.retime(content, [d for _, d in clips], gap=0.0 if continuous else timing.GAP)
             print("timing from the voice: " + "; ".join(notes))
         except narrate.Unavailable as e:
             print(f"WARNING: no narration, the video will be silent and keep the planned times: {e}")

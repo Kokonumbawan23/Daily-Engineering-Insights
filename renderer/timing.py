@@ -24,9 +24,10 @@ LEAD_MAX = 0.50   # silence before a scene's first caption, at most
 MIN_KEEP = 0.80   # a caption's stretch of a scene keeps at least this share of its planned length
 
 
-def retime(content, durations):
+def retime(content, durations, gap=GAP):
     """durations: one speech length in seconds per caption, in script order (scene by scene,
-    captions sorted by their planned start). Returns a new script; the input is not changed."""
+    captions sorted by their planned start). gap: pause added after each caption's speech; 0 when the
+    clips already end with their natural pause (one continuous narration). Returns a new script."""
     out = copy.deepcopy(content)
     k = 0
     report = []
@@ -42,7 +43,7 @@ def retime(content, durations):
             k += 1
             planned = old[i + 2] - old[i + 1]
             last = i == len(caps) - 1
-            length = max(d + (END if last else GAP), MIN_KEEP * planned)
+            length = max(d + (END if last else gap), MIN_KEEP * planned)
             new.append(new[-1] + length)
         for i, c in enumerate(caps):
             c["a"] = round(new[i + 1], 3)
