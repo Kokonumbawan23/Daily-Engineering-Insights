@@ -79,6 +79,11 @@ DEFAULT_VOICE = {"kokoro": "af_bella", "edge": "en-US-AndrewNeural", "espeak": "
 ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
 ELEVEN_VOICE = "6dz4miRjHLQTNTpXooYm"      # "Rizki English", the owner's cloned voice (Bella: hpp4J3VqNfWAUOO0d1Us)
 ELEVEN_MODEL = "eleven_flash_v2_5"         # half a credit per character on ElevenLabs' plans
+# models that take a language_code; the expressive v3/v4 models read the language from the text
+LANG_CODE_MODELS = {"eleven_flash_v2_5", "eleven_turbo_v2_5"}
+# Expressive models (eleven_v3, eleven_v4) follow emotion cues in square brackets, e.g.
+# {"text": "The fix? Make the call first.", "say": "[excited] The fix? Make the call first."}:
+# the screen shows "text", the voice reads "say", and the cue itself is not spoken.
 ELEVEN_SETTINGS = {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True}
 
 KOKORO_PKG = "kokoro-onnx==0.6.1"
@@ -227,7 +232,7 @@ def synth_elevenlabs(items, voice, model, cache_dir=None, lang=None):
     chars = 0
     for text, path in todo:
         req_body = {"text": text, "model_id": model, "voice_settings": ELEVEN_SETTINGS}
-        if lang:  # ISO 639-1, e.g. "id": makes the model read the text in that language and accent
+        if lang and model in LANG_CODE_MODELS:  # ISO 639-1, e.g. "id": read the text in that language
             req_body["language_code"] = lang
         body = json.dumps(req_body).encode()
         req = urllib.request.Request(ELEVEN_URL.format(voice=voice), data=body, method="POST",
@@ -292,7 +297,7 @@ def synth_elevenlabs_narration(texts, scenes, paths, voice, model, lang=None, ca
         if not api_key:
             raise RuntimeError("ELEVENLABS_API_KEY is not set")
         body = {"text": full, "model_id": model, "voice_settings": ELEVEN_SETTINGS}
-        if lang:
+        if lang and model in LANG_CODE_MODELS:
             body["language_code"] = lang
         req = urllib.request.Request(ELEVEN_TS_URL.format(voice=voice), data=json.dumps(body).encode(), method="POST",
                                      headers={"xi-api-key": api_key, "Content-Type": "application/json"})
