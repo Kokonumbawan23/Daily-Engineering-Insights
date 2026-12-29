@@ -25,7 +25,8 @@ Engines
   elevenlabs  ElevenLabs text to speech (api.elevenlabs.io). Used when ELEVENLABS_API_KEY is set
           in the environment (never put the key in a script or command). Voice from the script's
           "elevenlabs_voice_id" or $ELEVENLABS_VOICE_ID, model from "elevenlabs_model" or
-          $ELEVENLABS_MODEL (default eleven_flash_v2_5). If any caption fails (no key, blocked
+          $ELEVENLABS_MODEL (default eleven_v4; if that model's request is refused, the take is
+          made once more with eleven_flash_v2_5). If the voice still fails (no key, blocked
           host, out of credits), the whole video is voiced with the fallback instead
           ("voice_fallback", default kokoro), so one video never mixes two voices.
   kokoro  (default without an ElevenLabs key) Kokoro-82M, an open neural voice (Apache-2.0) that runs on the CPU, so it
@@ -46,8 +47,8 @@ Script keys (all optional, top level)
   "voice_rate": "+5%"               base speaking rate
   "voice_engine": "kokoro"          or "elevenlabs", "edge", "espeak" (default: elevenlabs when
                                     ELEVENLABS_API_KEY is set, else kokoro)
-  "elevenlabs_voice_id": "..."      ElevenLabs voice (default $ELEVENLABS_VOICE_ID, else Bella)
-  "elevenlabs_model": "..."         default $ELEVENLABS_MODEL, else eleven_flash_v2_5
+  "elevenlabs_voice_id": "..."      ElevenLabs voice (default $ELEVENLABS_VOICE_ID, else "Rizki English")
+  "elevenlabs_model": "..."         default $ELEVENLABS_MODEL, else eleven_v4
   "voice_mode": "narration"         ElevenLabs only. "narration" (default): the whole script is voiced in one
                                     take, so it flows, and cut per caption at ElevenLabs' word timings.
                                     "captions": one request per caption (the older way).
@@ -58,7 +59,8 @@ Script keys (all optional, top level)
   "voice_fallback": "kokoro"        engine to use when the first one fails ("none" = silent);
                                     the default is kokoro for edge, none otherwise
 Per caption: "say": "..." replaces the text that is spoken (pronunciation fixes,
-  e.g. "SIGTERM" -> "sig term"); the caption on screen still shows "text".
+  e.g. "SIGTERM" -> "sig term", or emotion cues for eleven_v3/v4 such as "[excited] The fix?");
+  the caption on screen still shows "text".
 """
 import asyncio
 import hashlib
@@ -78,7 +80,8 @@ DEFAULT_VOICE = {"kokoro": "af_bella", "edge": "en-US-AndrewNeural", "espeak": "
 
 ELEVEN_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128"
 ELEVEN_VOICE = "6dz4miRjHLQTNTpXooYm"      # "Rizki English", the owner's cloned voice (Bella: hpp4J3VqNfWAUOO0d1Us)
-ELEVEN_MODEL = "eleven_flash_v2_5"         # half a credit per character on ElevenLabs' plans
+ELEVEN_MODEL = "eleven_v4"                 # expressive, follows [excited]-style cues; about 0.5 credit per character
+ELEVEN_SAFE_MODEL = "eleven_flash_v2_5"    # used once if the chosen model's one-take request is refused
 # models that take a language_code; the expressive v3/v4 models read the language from the text
 LANG_CODE_MODELS = {"eleven_flash_v2_5", "eleven_turbo_v2_5"}
 # Expressive models (eleven_v3, eleven_v4) follow emotion cues in square brackets, e.g.
@@ -106,6 +109,19 @@ def duration(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
                          capture_output=True, text=True, check=True).stdout
     return float(out.strip())
+
+
+CUE_MODELS = ("eleven_v3", "eleven_v4")    # model ids starting with these read [cues] as directions
+CUE = re.compile(r"\[[^\]\n]{1,40}\]\s*")
+
+
+def strip_cues(text):
+    """Drop [excited]-style cues for voices that would read them out loud."""
+    return re.sub(r"\s+", " ", CUE.sub("", text)).strip()
+
+
+def reads_cues(engine, model=None):
+    return engine == "elevenlabs" and bool(model) and model.startswith(CUE_MODELS)
 
 
 def spoken(text):
@@ -217,6 +233,8 @@ def synth_elevenlabs(items, voice, model, cache_dir=None, lang=None):
     script fix only pays for the captions that changed. Raises on the first failure."""
     import urllib.error
     import urllib.request
+    if not reads_cues("elevenlabs", model):
+        items = [(strip_cues(t), p) for t, p in items]
     todo = []
     for text, path in items:
         hit = cache_dir and os.path.join(cache_dir, eleven_key(text, voice, model, lang) + ".mp3")
@@ -287,6 +305,8 @@ def synth_elevenlabs_narration(texts, scenes, paths, voice, model, lang=None, ca
     import base64
     import urllib.error
     import urllib.request
+    if not reads_cues("elevenlabs", model):
+        texts = [strip_cues(t) for t in texts]
     full, offsets = narration_text(texts, scenes)
     key = "nar-" + hashlib.sha256(f"narration|{voice}|{model}|{lang or ''}|{full}".encode()).hexdigest()[:20]
     mp3 = cache_dir and os.path.join(cache_dir, key + ".mp3")
@@ -360,7 +380,8 @@ def synthesize(content, out, voice=None, engine=None):
         shutil.rmtree(work, ignore_errors=True)
         os.makedirs(work, exist_ok=True)
         ext = "wav" if eng in ("kokoro", "espeak") else "mp3"
-        items = [(t, os.path.join(work, f"clip{i:03d}.{ext}")) for i, t in enumerate(texts)]
+        items = [(t if eng == "elevenlabs" else strip_cues(t), os.path.join(work, f"clip{i:03d}.{ext}"))
+                 for i, t in enumerate(texts)]
         try:
             if eng == "elevenlabs":
                 v = os.environ.get("ELEVENLABS_VOICE_ID") or content.get("elevenlabs_voice_id") or ELEVEN_VOICE
@@ -369,8 +390,21 @@ def synthesize(content, out, voice=None, engine=None):
                 if content.get("voice_mode", "narration") == "narration":
                     scenes = [si for si, _ in captions_in_order(content)]
                     items = [(t, p[:-4] + ".wav") for t, p in items]
-                    paid = synth_elevenlabs_narration([t for t, _ in items], scenes, [p for _, p in items], v, m,
-                                                      lang, os.path.join(out, "voice.cache"))
+                    args = ([t for t, _ in items], scenes, [p for _, p in items], v)
+                    cache = os.path.join(out, "voice.cache")
+                    try:
+                        paid = synth_elevenlabs_narration(*args, m, lang, cache)
+                    except RuntimeError as e:
+                        # keep the owner's voice if only the model was refused (e.g. a model without
+                        # timestamps); a bad key or no credits fails again, so go straight to the fallback
+                        msg = str(e)
+                        if m == ELEVEN_SAFE_MODEL or not ("HTTP 400" in msg or "HTTP 422" in msg
+                                                          or "no timestamps" in msg):
+                            raise
+                        print(f"elevenlabs {m} failed ({msg[:160]}) -> one take with {ELEVEN_SAFE_MODEL}", flush=True)
+                        report.append(f"elevenlabs {m} failed: {msg[:200]}")
+                        m = ELEVEN_SAFE_MODEL
+                        paid = synth_elevenlabs_narration(*args, m, lang, cache)
                     v = f"{v} ({m}, one continuous take; {paid} new characters voiced)"
                 else:
                     paid = synth_elevenlabs(items, v, m, os.path.join(out, "voice.cache"), lang)

@@ -17,9 +17,12 @@ The full prompt is `docs/routine-prompt.md`.
 
 In the routine's cloud environment:
 
-- Allow the site's host, `raw.githubusercontent.com` (for the kit), and package managers (so it
-  can install Pillow, ffmpeg and kokoro-onnx). The voice-over runs offline with Kokoro; its model
-  is downloaded from a GitHub release, so no voice service host is needed.
+- Allow the site's host, `raw.githubusercontent.com` (for the kit), `api.elevenlabs.io` (the
+  voice-over) and package managers (so it can install Pillow, ffmpeg and kokoro-onnx).
+- Set `ELEVENLABS_API_KEY` as an environment variable for the voice-over in the owner's voice
+  ("Rizki English", eleven_v4, one take per video, about 1,060 credits for 2 minutes). Without
+  it, or if ElevenLabs fails, the video is voiced offline with Kokoro (its model is downloaded
+  from a GitHub release). Either way the voice is made first and the video is timed to it.
 - Set `SITE_URL` and `PUBLISH_TOKEN` as environment variables, or add a network secret for the
   site host with header `Authorization: Bearer <token>` and leave `PUBLISH_TOKEN` unset.
   The token never goes in the prompt.

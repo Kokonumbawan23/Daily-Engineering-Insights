@@ -2,7 +2,8 @@
 
 One JSON file describes one video. `examples/` holds complete, checked scripts: `2026-12-11-graceful-shutdown.json` (Kubernetes,
 8 scenes, 116 s, every part type) and `2026-12-14-remote-calls-transactional.json` (a bank-counter
-analogy with `counter`, `queue` and `pool`). Copy their structure and timing and change the
+analogy with `counter`, `queue` and `pool`), and `2026-12-14-remote-calls-story.json`, the same video told
+as one first-person story with emotion cues for the ElevenLabs voice (see "Narration"). Copy their structure and timing and change the
 content; pick the objects from your own captions (see "Pick visuals from the script").
 
 Canvas: 1080 x 1920 (portrait), 30 fps. Coordinates are pixels from the top-left.
@@ -17,7 +18,7 @@ Canvas: 1080 x 1920 (portrait), 30 fps. Coordinates are pixels from the top-left
   "crf": 20,                             // optional, x264 quality (lower = bigger file)
   "poster_at": 5.75,                     // optional, seconds into the video for the poster PNG
                                          // (default: end of scene 1, i.e. the title card)
-  "voice": "en-US-AndrewNeural",         // optional: read the captions aloud (see Narration)
+  "voice": "af_bella",                   // optional: read the captions aloud (see Narration)
   "scenes": [ ... ]
 }
 ```
@@ -50,13 +51,56 @@ Plan a scene's length from its captions: about 2.5 words per second.
 
 ## Narration (optional voice-over)
 
-With a top-level `"voice"`, `make_video.py` reads every caption aloud with a free AI voice and
-uses that as the video's soundtrack. Without it the video is silent, as before.
+With a top-level `"voice"` (or an ElevenLabs key in the environment), `make_video.py` reads the
+captions aloud and uses that as the video's soundtrack. Without either, the video is silent.
+
+### Voice first, then timing
+
+The voice is made **before** the video. `make_video.py` voices every caption, then sets each
+caption's `a`/`b` and each scene's `dur` from how long the voice actually takes, then renders.
+So the `a`, `b` and `dur` you write are a plan: they fix the order of captions and when parts
+appear relative to each other, and the voice stretches or shrinks them. Parts keep their place
+in the scene (a part at the middle of the planned scene stays at the middle). The final times
+are saved in `OUTDIR/script.timed.json`. `"timing": "fixed"` (or `--fixed-timing`) keeps the
+old way, where the voice is squeezed into the planned times.
+
+### ElevenLabs (used when `ELEVENLABS_API_KEY` is set in the environment)
+
+```json
+"voice_engine": "elevenlabs",          // optional: the default whenever ELEVENLABS_API_KEY is set
+"elevenlabs_voice_id": "6dz4miRjHLQTNTpXooYm",  // optional: default "Rizki English"
+"elevenlabs_model": "eleven_v4",       // optional: default eleven_v4 (expressive, reads [cues])
+"voice_mode": "narration",             // optional: "narration" (default) or "captions"
+"voice_fallback": "kokoro"             // optional: voice for the whole video if ElevenLabs fails
+```
+
+`"narration"` voices the whole script in one take, so it sounds like one person telling a story,
+and cuts it per caption where each caption's first word is spoken. Write the captions as one
+continuous story in the first person ("Here's what I did", "So my lesson"), not as separate
+slides. Never put the key in a script or command.
+
+Emotion cues: eleven_v4 and eleven_v3 follow short cues in square brackets. Put them in the
+caption's `"say"`, so the screen still shows `"text"` without them:
+
+```json
+{"a": 0, "b": 5, "text": "The fix? Make the call first.", "say": "[excited] The fix? Make the call first."}
+```
+
+Good cues: `[excited]`, `[surprised]`, `[worried]`, `[sighs]`, `[laughs]`, `[laughs softly]`.
+Use one every caption or two, at the turns of the story, not on every line. Other voices
+(Kokoro, flash models) drop the cues instead of reading them. If eleven_v4's request is refused,
+the take is made once more with eleven_flash_v2_5 (same voice, no cues); if ElevenLabs fails
+altogether (no key, blocked host, no credits), the whole video uses `voice_fallback`.
+
+About 0.5 credit per character: a 2-minute video (about 2,100 characters) is about 1,060
+credits. Re-runs reuse the take from `OUTDIR/voice.cache` while the spoken text is unchanged.
+
+### Kokoro (default without an ElevenLabs key)
 
 ```json
 "voice": "af_bella",             // Kokoro voice: af_bella (default), af_heart (f), bf_emma (UK f), am_michael, am_adam (m)
 "voice_rate": "+0%",             // optional base speed, e.g. "+5%"
-"voice_engine": "kokoro",        // optional: "kokoro" (default, offline neural), "edge" (online) or "espeak" (robotic)
+"voice_engine": "kokoro",        // optional: "kokoro" (offline neural), "edge" (online) or "espeak" (robotic)
 "voice_fallback": "none"         // optional: engine to use if the first one fails
 ```
 
@@ -67,20 +111,13 @@ edge-tts, which needs `speech.platform.bing.com`, and fall back to Kokoro (Engli
 Per caption, `"say"` replaces what is spoken while the screen still shows `"text"`, for words
 the voice gets wrong: `{"a": 0, "b": 4, "text": "SIGTERM arrives", "say": "sig term arrives"}`.
 
-Timing: each caption's speech starts at its `a`. Speech that runs past the next caption is sped
-up (at most 1.3x); after that it may trail its caption by up to 0.8 s and catch up at the next
-pause, but never runs into the next scene. If it still doesn't fit, `make_video.py` stops before
-rendering and `narration-report.txt` names the caption and how many seconds are missing.
-With a voice, plan about **2.3 words per second** of caption time (a bit slower than silent
-captions), and leave a short pause at the end of each scene.
-
-The default engine is Kokoro-82M (Apache-2.0) through `kokoro-onnx`: a natural neural voice that
-runs on the CPU, so no voice service has to be reachable while rendering. The first run installs
-`kokoro-onnx` and downloads the model (about 120 MB) from GitHub; it voices about 2 minutes of
-captions in about 2 minutes on 4 CPUs, and keeps the clips in `OUTDIR/narration.cache`, so a
-re-run after a fix only voices the captions that changed. If no voice can be made, the video
-renders silent with a warning. `--silent` skips narration; `--voice`/`--engine` override the script.
-Try a voice on its own: `python3 narrate.py script.json OUTDIR` (writes `narration.wav`).
+Plan about **2.3 words per second** of caption time so the planned scenes are close to the
+final ones, and keep captions 12-18 words. The default Kokoro engine (Kokoro-82M, Apache-2.0,
+through `kokoro-onnx`) runs on the CPU, so no voice service has to be reachable while
+rendering. The first run installs `kokoro-onnx` and downloads the model (about 120 MB) from
+GitHub; clips are kept in `OUTDIR/narration.cache`. If no voice can be made, the video renders
+silent with a warning and keeps the planned times. `--silent` skips narration;
+`--voice`/`--engine` override the script.
 
 ## Parts
 
